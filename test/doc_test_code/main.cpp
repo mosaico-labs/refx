@@ -2,7 +2,7 @@
 #include "include/customization.h"
 #include "include/getting_started.h"
 
-int main(int argc, char** argv) {
+int main() {
     /*
      * GETTING STARTED-RELATED TESTS
      */

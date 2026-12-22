@@ -33,7 +33,7 @@ namespace refx {
 template <typename ToFrame, typename FromFrame, typename T = double>
 struct Transformation {
     static_assert(is_valid_transformation_v<ToFrame, FromFrame>,
-                  "Transformation operator is only allowed for DirectionalAxis (Cartesian) frames");
+                  "Transformation operator is only allowed for Cartesian frames");
 
     Transformation()
         : rotation(Rotation<ToFrame, FromFrame, T>()), translation(Vector3D<ToFrame, T>()) {}
