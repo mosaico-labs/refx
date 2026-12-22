@@ -4,9 +4,9 @@
 
 ## Documentation
 
-Read the **[Full Documentation](https://mosaico-labs.github.io/refx-doc)**, to dive in — explore APIs and classes to help you build and contribute faster.
+Read the **[Full Documentation](https://mosaico-labs.github.io/refx)**, to dive in — explore APIs and classes to help you build and contribute faster.
 
-For a collection of practical, real-world recipes designed to help you solve common problems in robotics and navigation, read ***The refx [Cookbook](https://mosaico-labs.github.io/refx-doc/cookbook)***.
+For a collection of practical, real-world recipes designed to help you solve common problems in robotics and navigation, read ***The refx [Cookbook](https://mosaico-labs.github.io/refx/cookbook)***.
 
 ## Who is this for?
 
