@@ -37,7 +37,7 @@ namespace internal {
  *     coupled periodic component (longitude, azimuth) by half a turn; periodic components are
  *     wrapped into their range.
  *
- * Both rely on the `AxisDomain` of each component, provided by `FrameTraits<Frame>`. For
+ * Both rely on the `AxisDomain` of each component, given by the labels of the frame convention. For
  * Cartesian frames all the components are `AxisDomain::Linear` and all the operations reduce
  * to the standard component-wise arithmetic.
  */
@@ -100,7 +100,7 @@ T shortest_difference(T a, T b) {
 template <typename Frame, typename Pred>
 constexpr std::size_t find_axis(Pred pred) {
     for (std::size_t i = 0; i < 3; ++i) {
-        if (pred(FrameTraits<Frame>::axis[i])) return i;
+        if (pred(frame_axes_t<Frame>::domain[i])) return i;
     }
     return 3;
 }
@@ -124,11 +124,14 @@ template <typename FramedVecType>
 struct FramedVecOperator {
     using T = typename FramedVecType::scalar_type;
 
-    static FramedVecType add(const FramedVecType& a, const FramedVecType& b) {
+    // `b` may be another type naming the same frame (same convention and instance).
+    template <typename OtherVecType>
+    static FramedVecType add(const FramedVecType& a, const OtherVecType& b) {
         return FramedVecType(a.x() + b.x(), a.y() + b.y(), a.z() + b.z());
     }
 
-    static FramedVecType sub(const FramedVecType& a, const FramedVecType& b) {
+    template <typename OtherVecType>
+    static FramedVecType sub(const FramedVecType& a, const OtherVecType& b) {
         return FramedVecType(a.x() - b.x(), a.y() - b.y(), a.z() - b.z());
     }
 
@@ -184,7 +187,7 @@ struct CoordinateOperator {
         constexpr std::size_t ip = find_axis<Frame>(is_periodic_angular);
 
         if constexpr (ib < 3) {
-            constexpr AxisDomain AB = FrameTraits<Frame>::axis[ib];
+            constexpr AxisDomain AB = frame_axes_t<Frame>::domain[ib];
             constexpr T half = half_turn<AB, T>();  // 180° (or pi)
             constexpr T limit = half / T(2);        // 90° (or pi/2)
             // A bounded angle is periodic over a full turn: bring it into [-half, half).
@@ -199,11 +202,11 @@ struct CoordinateOperator {
             }
             c[ib] = v;
             if constexpr (ip < 3) {
-                if (crossed) c[ip] += half_turn<FrameTraits<Frame>::axis[ip], T>();
+                if (crossed) c[ip] += half_turn<frame_axes_t<Frame>::domain[ip], T>();
             }
         }
         if constexpr (ip < 3) {
-            c[ip] = wrap_periodic<FrameTraits<Frame>::axis[ip]>(c[ip]);
+            c[ip] = wrap_periodic<frame_axes_t<Frame>::domain[ip]>(c[ip]);
         }
         return c;
     }
@@ -211,7 +214,7 @@ struct CoordinateOperator {
    private:
     template <std::size_t I>
     static T diff_component(T a, T b) {
-        constexpr AxisDomain A = FrameTraits<Frame>::axis[I];
+        constexpr AxisDomain A = frame_axes_t<Frame>::domain[I];
         if constexpr (is_periodic_angular(A)) {
             return shortest_difference<A>(a, b);
         } else {

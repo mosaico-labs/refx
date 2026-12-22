@@ -1,53 +1,50 @@
 #ifndef _REFX_TRANSFORMATIONS_INTERNAL_SHUFFLER_HELPER_
 #define _REFX_TRANSFORMATIONS_INTERNAL_SHUFFLER_HELPER_
 
-#include "../../frames/axis.h"
+#include <cstddef>
+#include <type_traits>
+
 #include "../../frames/internal/traits.h"
-#include "../../internal/always_false.h"
 
 namespace refx {
 namespace internal {
 
 /**
- * @brief Get the value of th input vector/coordinate along one direction.
- * @details This function determines the value of a source vector along a specific
- * target direction. It inspects the source axis type (`AxisFrom`) to find which
- * component (x, y, or z) aligns with the `TargetDir` and with what sign.
- * If no component aligns (due to orthogonality), it generate a compile-time error.
- *
- * @tparam TargetDir The geometric direction we want to project onto.
- * @tparam AxisFrom The axis system of the source vector/coordinate.
- * @param v The source vector/coordinate.
- * @return The scalar value of the source vector/coordinate projected onto the target direction.
+ * @brief Value of the source vector/coordinate along the I-th label of the target frame.
+ * @details The target label lies on an abstract direction of the family: the source component
+ * lying on the same direction is taken, negated if the two labels have opposite signs. The same
+ * logic serves Cartesian frames (North vs South) and semantic ones (EllipsoidalHeight vs
+ * EllipsoidalDepth).
  */
-template <AxisDirection TargetDir, typename Frame, template <class, class> class VecType,
-          typename T>
-constexpr T get_value_along(const VecType<Frame, T>& v) {
-    using AxisFrom = typename Frame::axis;
-    // Check alignment with the source X-axis
-    if constexpr (AxisTraits<AxisFrom>::X == TargetDir) {
-        return +v.x();
-    } else if constexpr (AxisTraits<AxisFrom>::X == opposite<TargetDir>()) {
-        return -v.x();
-    } else if constexpr (AxisTraits<AxisFrom>::Y == TargetDir) {
-        // Check alignment with the source Y-axis
-        return +v.y();
-    } else if constexpr (AxisTraits<AxisFrom>::Y == opposite<TargetDir>()) {
-        return -v.y();
-    } else if constexpr (AxisTraits<AxisFrom>::Z == TargetDir) {
-        // Check alignment with the source Z-axis
-        return +v.z();
-    } else if constexpr (AxisTraits<AxisFrom>::Z == opposite<TargetDir>()) {
-        return -v.z();
+template <typename To, std::size_t I, typename From, typename V>
+constexpr auto value_along(const V& v) {
+    using A = frame_axes_t<To>;
+    using B = frame_axes_t<From>;
+    constexpr std::size_t j = B::slot_of(A::abstract_axis[I]);
+    constexpr bool same_sign = (A::sign[I] * B::sign[j]) > 0;
+    if constexpr (same_sign) {
+        return +v[j];
     } else {
-        static_assert(always_false_v<Frame, T>,
-                      "Unable to find target direction in input vector/coordinate. Maybe the used "
-                      "frame contains incorrect axis direction (non right-handed).");
+        return -v[j];
+    }
+}
+
+/**
+ * @brief Re-labels the axes of a vector/coordinate from `From` to `To` (no validation).
+ * @details Precondition (checked by the callers): `To` and `From` have the same family.
+ */
+template <typename To, typename From, template <class, class> class VecType, typename T>
+VecType<To, T> shuffle_axes(const VecType<From, T>& v) {
+    if constexpr (std::is_same_v<To, From>) {
+        return v;
+    } else {
+        static_assert(is_same_family_v<To, From>, "Axes can only be re-labeled within a family.");
+        return VecType<To, T>(value_along<To, 0, From>(v), value_along<To, 1, From>(v),
+                              value_along<To, 2, From>(v));
     }
 }
 
 }  // namespace internal
-
 }  // namespace refx
 
 #endif /* _REFX_TRANSFORMATIONS_INTERNAL_SHUFFLER_HELPER_ */

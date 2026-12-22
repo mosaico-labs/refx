@@ -410,7 +410,7 @@ std::ostream& operator<<(std::ostream& os, const EulerAngles<Seq, T>& eul) {
 template <typename ToFrame, typename FromFrame, typename T = double>
 struct Rotation {
     static_assert(is_valid_rotation_v<ToFrame, FromFrame>,
-                  "Rotation operator is only allowed for DirectionalAxis (Cartesian) frames");
+                  "Rotation operator is only allowed for Cartesian frames");
 
    private:
     UnitQuaternion<T> m_quat;  ///< Internal quaternion storage.

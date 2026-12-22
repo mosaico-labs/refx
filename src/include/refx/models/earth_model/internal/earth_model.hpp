@@ -29,35 +29,17 @@ T EarthModel<T>::polar_radius() const {
 
 template <typename T>
 T EarthModel<T>::mean_radius() const {
-    const T num = 2.0 * m_datum.semi_major_axis() + m_datum.semi_minor_axis();
-    return num / 3.0;
+    return m_datum.mean_radius();
 }
 
 template <typename T>
 T EarthModel<T>::meridian_radius(T latitude) const {
-    const T a = m_datum.semi_major_axis();
-    const T ecc = m_datum.eccentricity();
-    const T slat = std::sin(latitude);
-    const T ecc_sqr = ecc * ecc;
-    const T sin_sqr = slat * slat;
-    const T num = a * (1.0 - ecc_sqr);
-    const T den_inner = 1.0 - ecc_sqr * sin_sqr;
-    // compute den^(3/2) as sqrt(den) * den
-    const T den = std::sqrt(den_inner) * den_inner;
-
-    return num / den;
+    return m_datum.meridian_radius(latitude);
 }
 
 template <typename T>
 T EarthModel<T>::normal_radius(T latitude) const {
-    const T ecc = m_datum.eccentricity();
-    const T ecc_sqr = ecc * ecc;
-    const T slat = std::sin(latitude);
-    const T sin_sqr = slat * slat;
-    const T den = sqrt(1.0 - ecc_sqr * sin_sqr);
-    const T num = equatorial_radius();
-
-    return num / den;
+    return m_datum.normal_radius(latitude);
 }
 
 template <typename T>
