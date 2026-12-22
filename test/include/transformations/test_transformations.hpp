@@ -282,11 +282,11 @@ TEST_F(TransformationConversionTest, FrameTransformLocalTangent) {
 
     // recomputation, using different origin frame
     {
-        auto local_pos = frame_transform<nwu>(point_to_transform, local_origin_ecef);
+        auto local_pos_nwu = frame_transform<nwu>(point_to_transform, local_origin_ecef);
         // Check if the transformed coordinates are close to the expected planar projection
-        EXPECT_NEAR(local_pos.north(), expected_north, SOFT_TOLERANCE);
-        EXPECT_NEAR(local_pos.west(), -expected_east, SOFT_TOLERANCE);
-        EXPECT_NEAR(local_pos.up(), -expected_down, SOFT_TOLERANCE);
+        EXPECT_NEAR(local_pos_nwu.north(), expected_north, SOFT_TOLERANCE);
+        EXPECT_NEAR(local_pos_nwu.west(), -expected_east, SOFT_TOLERANCE);
+        EXPECT_NEAR(local_pos_nwu.up(), -expected_down, SOFT_TOLERANCE);
     }
 
     // revert: to lla

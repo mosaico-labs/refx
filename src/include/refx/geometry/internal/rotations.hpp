@@ -218,7 +218,7 @@ EulerAngles<Seq, T> quat_to_euler(const UnitQuaternion<T>& quat) {
  */
 template <typename T>
 UnitQuaternion<T> UnitQuaternion<T>::from_rotation_x(T angle) {
-    return UnitQuaternion<T>(std::cos(angle / 2.0), std::sin(angle / 2.0), 0.0, 0.0);
+    return UnitQuaternion<T>(std::cos(angle / T(2)), std::sin(angle / T(2)), 0.0, 0.0);
 }
 
 /**
@@ -228,7 +228,7 @@ UnitQuaternion<T> UnitQuaternion<T>::from_rotation_x(T angle) {
  */
 template <typename T>
 UnitQuaternion<T> UnitQuaternion<T>::from_rotation_y(T angle) {
-    return UnitQuaternion<T>(std::cos(angle / 2.0), 0.0, std::sin(angle / 2.0), 0.0);
+    return UnitQuaternion<T>(std::cos(angle / T(2)), 0.0, std::sin(angle / T(2)), 0.0);
 }
 
 /**
@@ -238,7 +238,7 @@ UnitQuaternion<T> UnitQuaternion<T>::from_rotation_y(T angle) {
  */
 template <typename T>
 UnitQuaternion<T> UnitQuaternion<T>::from_rotation_z(T angle) {
-    return UnitQuaternion<T>(std::cos(angle / 2.0), 0.0, 0.0, std::sin(angle / 2.0));
+    return UnitQuaternion<T>(std::cos(angle / T(2)), 0.0, 0.0, std::sin(angle / T(2)));
 }
 
 //==========================================================================//

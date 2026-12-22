@@ -128,8 +128,7 @@ struct Coordinate3D : public internal::coordinate_base_t<Frame, T> {
  * @return This operator is deleted and will cause a compile-time error if used.
  */
 template <typename Frame1, typename Frame2, typename T>
-Coordinate3D<Frame1, T> operator+(const Coordinate3D<Frame1, T>& a,
-                                  const Coordinate3D<Frame2, T>& b) {
+Coordinate3D<Frame1, T> operator+(const Coordinate3D<Frame1, T>&, const Coordinate3D<Frame2, T>&) {
     static_assert(internal::always_false_v<Frame1, Frame2, T>,
                   "The summation between two Coordinate3D is not allowed. Maybe you wanted to sum "
                   "two Vector3D. Check the documentation for details.");
