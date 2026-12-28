@@ -7,7 +7,6 @@
 #include <iostream>
 
 #include "my_robot_frames.h"
-#include "my_robot_vectors.h"
 
 using namespace refx;
 
@@ -18,7 +17,7 @@ void test_my_robot() {
     auto vec_laser = Coordinate3D<my_robot::laser_scanner>(10.0, 5.0, 2.0);
 
     // double fwd_distance = vec_laser.x(); // Works, but...
-    double fwd_distance = vec_laser.laser_front();  // ...is much clearer with the specialization.
+    double fwd_distance = vec_laser.laser_front();  // ...is much clearer with the custom labels.
     // Expected result: 10
     std::cout << "Fwd distance: " << fwd_distance << std::endl;
 
@@ -42,15 +41,16 @@ void test_my_robot() {
     // Expected result: [-3, 10.8, 3.5]
     std::cout << "Vector in body frame (frd): " << vec_body << std::endl;
 
-    // 2. Use `frame_cast` to convert to a standard library frame.
+    // 2. Use `frame_cast` to re-label the axes of the same sensor in another convention.
     // This works automatically with ZERO custom conversion code!
-    // The engine deduces the transform from axis_flu to axis_rdf.
-    // remember that with such function, you can transfrom between
-    // frames that belongs to the same FrameTag (Body, Sensor, ...)
-    auto vec_camera = frame_cast<camera>(vec_laser);
+    // The engine deduces the mapping from the labels (front-side-up -> right-down-front).
+    // Remember that `frame_cast` only re-labels the axes of the SAME physical frame: casting the
+    // laser to another sensor (e.g. `frame_cast<camera>(vec_laser)`) does not compile, since it
+    // needs the extrinsic calibration between the two sensors.
+    auto vec_optical = frame_cast<my_robot::laser_scanner_optical>(vec_laser);
 
     // Expected result: [-5, -2, 10]
-    std::cout << "Vector in camera frame (frd): " << vec_camera << std::endl;
+    std::cout << "Vector in laser optical frame (rdf): " << vec_optical << std::endl;
 
     // 3. Use a Transformation object, to calibrate the sensor measuement in one shot.
     // Define the pose of the laser scanner relative to the vehicle's body.

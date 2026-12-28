@@ -2,6 +2,7 @@
 #define _INCLUDE_COOKBOOK_
 
 #include <refx/geometry.h>
+#include <refx/models.h>
 #include <refx/transformations.h>
 
 #include <iostream>
@@ -44,8 +45,8 @@ void test_recipe_relative_to_global() {
     std::cout << "Target position relative (NED): " << target_position_relative_ned << " [m]"
               << std::endl;
 
-    Coordinate3D<lla> target_position_global = frame_transform<lla>(
-        target_position_relative_ned, ego_position_global, EarthModelWGS84<double>());
+    Coordinate3D<lla> target_position_global =
+        frame_transform<lla>(target_position_relative_ned, ego_position_global);
 
     // We can now use target_position_global for navigation, tracking, etc.
     std::cout << "Target's Absolute Position (LLA): " << target_position_global << " [m]"

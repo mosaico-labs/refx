@@ -1,15 +1,14 @@
 #ifndef _REFX_GEOMETRY_INTERNAL_TRAITS_
 #define _REFX_GEOMETRY_INTERNAL_TRAITS_
 
-#include "../../frames/axis.h"
+#include "../../frames/internal/traits.h"
 
 namespace refx {
 namespace internal {
 
 template <typename ToFrame, typename FromFrame>
 struct is_valid_rotation {
-    static constexpr bool value = is_directional_axis_v<typename ToFrame::axis> &&
-                                  is_directional_axis_v<typename FromFrame::axis>;
+    static constexpr bool value = is_cartesian_frame_v<ToFrame> && is_cartesian_frame_v<FromFrame>;
 };
 
 template <typename ToFrame, typename FromFrame>

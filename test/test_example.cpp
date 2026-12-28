@@ -9,6 +9,12 @@
 #include "include/geometry/test_vector_operations.hpp"
 
 //
+// ---------------------- Frame Model Testing ----------------------
+//
+#include "include/frames/test_frame_model.hpp"
+#include "include/frames/test_accessors.hpp"
+
+//
 // ---------------------- Earth Model Testing ----------------------
 //
 #include "include/models/test_models.hpp"

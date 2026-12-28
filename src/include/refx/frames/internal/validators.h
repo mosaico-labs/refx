@@ -1,211 +1,84 @@
 #ifndef _REFX_FRAMES_INTERNAL_VALIDATORS_
 #define _REFX_FRAMES_INTERNAL_VALIDATORS_
 
-#include "../internal/traits.h"  // For is_semantic_axis_v, is_directional_axis_v
-#include "../tags.h"
+#include <type_traits>
+
+#include "traits.h"
 
 /**
  * @file validators.h
- * @brief Defines a set of internal, compile-time validation utilities.
+ * @brief Compile-time checks enforcing the frame rules.
  *
- * @details This internal header provides a collection of class templates whose
- * purpose is to enforce preconditions on frame transformations at compile time.
- * They are the core mechanism for ensuring that high-level APIs like `frame_cast`
- * and `frame_transform` are used correctly.
+ * @details All the checks follow from the conversion rule of the frame model:
+ * - **same instance, same family**: the frames differ only by the labeling of their axes:
+ *   `frame_cast` re-labels them;
+ * - **same instance, different family**: `frame_transform(p)` applies a model provided by the
+ *   instance (e.g. the ellipsoid of the datum, or the spherical <-> Cartesian relation);
+ * - **different instances**: a context is required (an origin, a `Rotation`, a `Transformation`).
  *
- * The architectural pattern is to **centralize validation logic**. Instead of
- * scattering `static_assert` statements throughout the library's transformation
- * engines, these validator structs provide a single point of truth for each
- * specific precondition.
- *
- * This design improves maintainability and provides consistent, user-friendly
- * error messages that guide developers to the correct API if they make a mistake.
- * These validators are a key component of the library's "correct by construction"
- * philosophy, turning potential runtime errors or silent failures into clear
- * compile-time errors.
+ * The checks are centralized here so that every API reports the same, actionable message.
  */
 
 namespace refx {
 namespace internal {
 
-enum class ValidateCondition { AND, OR, XOR };
-
+/// @brief The two operands must be the same frame (same instance and same convention).
 template <typename frameA, typename frameB>
 struct FrameValidator {
-    // this function is evaluated at compile-time.
     static void validate() {
-        static_assert(std::is_same_v<frameA, frameB>,
+        static_assert(is_same_frame_v<frameA, frameB>,
                       "This operation is allowed only for object in the same frame.");
     }
 };
 
-/**
- * @brief Enforces that the first two frame-tags are equal to the third.
- * @details This validator is used to ensure that a transformation is only
- * attempted between frames that are conceptually related (e.g., both are
- * `Body` frames, or both are `LocalTangent`). It prevents meaningless
- * operations like trying to cast a `Geocentric` frame to a `Body` frame
- * without a full `frame_transform`.
- */
-template <FrameTag tagA, FrameTag tagB, FrameTag tagC = tagA,
-          ValidateCondition C = ValidateCondition::AND>
-struct FrameTagValidator;
-
-// FrameTagValidator specializations
-template <FrameTag tagA, FrameTag tagB, FrameTag tagC>
-struct FrameTagValidator<tagA, tagB, tagC, ValidateCondition::AND> {
-    /**
-     * @brief Performs the compile-time check.
-     */
+/// @brief The frames must be Cartesian (vector spaces): required by rotations, dot, cross.
+template <typename... Frames>
+struct CartesianFrameValidator {
     static void validate() {
-        static_assert(tagA == tagC && tagB == tagC,
-                      "This operation is only allowed between frames of the same FrameTag.");
+        static_assert((is_cartesian_frame_v<Frames> && ...),
+                      "This operation is only allowed for Cartesian frames (e.g. ned, frd, ecef). "
+                      "Non-Cartesian frames (e.g. lla, aer) must be converted first with "
+                      "frame_transform.");
     }
 };
 
-template <FrameTag tagA, FrameTag tagB, FrameTag tagC>
-struct FrameTagValidator<tagA, tagB, tagC, ValidateCondition::OR> {
-    /**
-     * @brief Performs the compile-time check.
-     */
+/// @brief `frame_cast` preconditions: same physical frame, same vocabulary.
+template <typename frameTo, typename frameFrom>
+struct FrameCastValidator {
     static void validate() {
-        static_assert(tagA == tagC || tagB == tagC,
-                      "This operation is only allowed when at least one among tagA and tagB is "
-                      "equal to tagC.");
+        static_assert(is_same_instance_v<frameTo, frameFrom>,
+                      "frame_cast only re-labels the axes of the SAME physical frame (same "
+                      "instance). Different instances (two sensors, a sensor and the body, the "
+                      "body and the local frame, two origins or two datums) need a context: a "
+                      "Rotation/Transformation, or an origin with frame_transform.");
+        static_assert(is_same_family_v<frameTo, frameFrom>,
+                      "Same physical frame, different family (e.g. lla -> ecef, aer -> ned): this "
+                      "is not a re-labeling of the axes. Use frame_transform.");
     }
 };
 
-template <FrameTag tagA, FrameTag tagB, FrameTag tagC>
-struct FrameTagValidator<tagA, tagB, tagC, ValidateCondition::XOR> {
-    /**
-     * @brief Performs the compile-time check.
-     */
+/// @brief `frame_transform(p)` preconditions: same physical frame, different vocabulary.
+template <typename frameTo, typename frameFrom>
+struct FrameTransformValidator {
     static void validate() {
-        static_assert(
-            (tagA == tagC) != (tagB == tagC),
-            "This operation is only allowed when only one between tagA and tagB is equal to tagC");
+        static_assert(is_same_instance_v<frameTo, frameFrom>,
+                      "frame_transform(p) converts between conventions of the SAME physical frame "
+                      "(same instance). Different instances need a context: an origin (e.g. "
+                      "frame_transform<ned>(p, origin)) or a Rotation/Transformation.");
+        static_assert(!is_same_family_v<frameTo, frameFrom>,
+                      "Same physical frame and same family: this is a re-labeling of the axes. "
+                      "Use frame_cast.");
     }
 };
 
-/**
- * @brief Validates that two axis are equal.
- */
-template <typename axisA, typename axisB>
-struct AxisValidator {
-    /**
-     * @brief Performs the compile-time check.
-     */
+/// @brief Positions are allowed only on frames with a fixed origin.
+template <typename Frame>
+struct PointFrameValidator {
     static void validate() {
-        static_assert(
-            std::is_same_v<axisA, axisB>,
-            "The two axis must be equal. Maybe you passed a frame with incompatible axis");
-    }
-};
-
-/**
- * @brief Validates that a transformation involves at least one non-Cartesian
- * (`SemanticAxis`) frame.
- * @details This validator is a precondition for the `frame_transform` API.
- * `frame_transform` is designed for complex projections and conversions that
- * require a physical model (e.g., LLA -> NED). Such operations are only
- * meaningful if at least one of the frames is non-Cartesian.
- *
- * If a developer attempts to use `frame_transform` with two Cartesian frames
- * (e.g., NED -> ENU), this validator will trigger a compile-time error,
- * guiding them to use the more appropriate and efficient `frame_cast` API.
- */
-template <typename frameA, typename frameB = frameA, ValidateCondition C = ValidateCondition::AND>
-struct FrameSemanticAxisValidator;
-
-// FrameSemanticAxisValidator specializations
-template <typename frameA, typename frameB>
-struct FrameSemanticAxisValidator<frameA, frameB, ValidateCondition::AND> {
-    /**
-     * @brief Performs the compile-time check.
-     */
-    static void validate() {
-        static_assert(
-            is_semantic_axis_v<typename frameA::axis> && is_semantic_axis_v<typename frameB::axis>,
-            "This operation is only allowed between semantic axis frames "
-            "(Non-cartesian frame). Maybe you wanted to call the frame_cast API.");
-    }
-};
-
-template <typename frameA, typename frameB>
-struct FrameSemanticAxisValidator<frameA, frameB, ValidateCondition::OR> {
-    /**
-     * @brief Performs the compile-time check.
-     */
-    static void validate() {
-        static_assert(
-            is_semantic_axis_v<typename frameA::axis> || is_semantic_axis_v<typename frameB::axis>,
-            "This operation is only allowed whean at least one of the frames are semantic "
-            "(Non-cartesian frame). Maybe you wanted to call the frame_cast API.");
-    }
-};
-template <typename frameA, typename frameB>
-struct FrameSemanticAxisValidator<frameA, frameB, ValidateCondition::XOR> {
-    /**
-     * @brief Performs the compile-time check.
-     */
-    static void validate() {
-        static_assert(
-            is_semantic_axis_v<typename frameA::axis> != is_semantic_axis_v<typename frameB::axis>,
-            "This operation is only allowed when only one the frames is semantic ");
-    }
-};
-
-/**
- * @brief Validates that a conversion is performed exclusively between
- * Cartesian (`DirectionalAxis`) frames.
- * @details This validator is a precondition for the `frame_cast` API,
- * that is only well-defined for Cartesian coordinate systems.
- *
- * If a developer attempts to `frame_cast` a non-Cartesian frame (e.g., LLA),
- * this validator will trigger a compile-time error, guiding them to use the
- * more appropriate `frame_transform` API which can handle the necessary
- * physical projections.
- */
-template <typename frameA, typename frameB = frameA, ValidateCondition C = ValidateCondition::AND>
-struct FrameDirectionalAxisValidator;
-
-// FrameDirectionalAxisValidator specializations
-template <typename frameA, typename frameB>
-struct FrameDirectionalAxisValidator<frameA, frameB, ValidateCondition::AND> {
-    /**
-     * @brief Performs the compile-time check.
-     */
-    static void validate() {
-        static_assert(is_directional_axis_v<typename frameA::axis> &&
-                          is_directional_axis_v<typename frameB::axis>,
-                      "This operation is only allowed between directional axis frames "
-                      "(Cartesian frame). Maybe you wanted to call the frame_transform API.");
-    }
-};
-
-template <typename frameA, typename frameB>
-struct FrameDirectionalAxisValidator<frameA, frameB, ValidateCondition::OR> {
-    /**
-     * @brief Performs the compile-time check.
-     */
-    static void validate() {
-        static_assert(is_directional_axis_v<typename frameA::axis> ||
-                          is_directional_axis_v<typename frameB::axis>,
-                      "This operation is only allowed between directional axis frames "
-                      "(Cartesian frame). Maybe you wanted to call the frame_transform API.");
-    }
-};
-
-template <typename frameA, typename frameB>
-struct FrameDirectionalAxisValidator<frameA, frameB, ValidateCondition::XOR> {
-    /**
-     * @brief Performs the compile-time check.
-     */
-    static void validate() {
-        static_assert(is_directional_axis_v<typename frameA::axis> !=
-                          is_directional_axis_v<typename frameB::axis>,
-                      "This operation is only allowed when only one the frames is directional "
-                      "(Cartesian frame). Maybe you wanted to call the frame_transform API.");
+        static_assert(frame_traits<Frame>::allows_points,
+                      "Coordinate3D is not allowed on a frame without a fixed origin (e.g. a "
+                      "local_level frame, which moves with the vehicle): only vectors and "
+                      "rotations can be expressed in it.");
     }
 };
 

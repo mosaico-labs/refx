@@ -1,10 +1,6 @@
 #ifndef _REFX_TRANSFORMATIONS_INTERNAL_FRAME_CONVERTER_
 #define _REFX_TRANSFORMATIONS_INTERNAL_FRAME_CONVERTER_
 
-#include <type_traits>
-
-#include "../../frames/axis.h"
-#include "../../frames/internal/validators.h"
 #include "../../geometry/coordinate.h"
 #include "shuffler_helper.hpp"
 
@@ -12,27 +8,16 @@ namespace refx {
 namespace internal {
 
 /**
- * @brief Internal helper for frame-to-frame conversion.
+ * @brief Conversion engine of `frame_cast`: re-labels the axes of one physical frame.
+ * @details It works for every pair of frames of the same family, Cartesian (`ned` -> `enu`) or
+ * not (`lla` -> `lld`), with no per-frame code: the mapping is derived from the labels.
+ * Preconditions are checked by `frame_cast` (see `FrameCastValidator`).
  */
 template <typename frameTo, typename frameFrom>
 struct FrameConverter {
-    using AxisTo = typename frameTo::axis;
-    using AxisFrom = typename frameFrom::axis;
     template <template <class, class> class VecType, typename T = double>
     static VecType<frameTo, T> convert(const VecType<frameFrom, T>& from) {
-        if constexpr (std::is_same_v<frameTo, frameFrom>) {
-            return from;
-        } else {
-            FrameDirectionalAxisValidator<frameTo, frameFrom>::validate();
-            // here the magic of axis shuffle happens!
-            return VecType<frameTo, T>{
-                // Target X component: Project 'from' onto the 'To' X-direction
-                get_value_along<AxisTraits<AxisTo>::X>(from),
-                // Target Y component: Project 'from' onto the 'To' Y-direction
-                get_value_along<AxisTraits<AxisTo>::Y>(from),
-                // Target Z component: Project 'from' onto the 'To' Z-direction
-                get_value_along<AxisTraits<AxisTo>::Z>(from)};
-        }
+        return shuffle_axes<frameTo>(from);
     }
 };
 

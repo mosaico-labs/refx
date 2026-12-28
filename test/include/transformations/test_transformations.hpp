@@ -154,18 +154,30 @@ TEST_F(FrameCastTest, BodyFramesChained) {
 
 // --- Sensor Frame Conversion Tests ---
 
+// frame_cast re-labels the axes of ONE physical frame: the two conventions of the same camera.
+// (IMU -> camera is a different physical frame: it needs the extrinsic calibration and does not
+// compile with frame_cast, see test/compile_fail/imu_to_camera_cast.cpp.)
 TEST_F(FrameCastTest, SensorFramesDirect) {
-    // IMU -> CAM
-    auto v_cam = frame_cast<camera>(v_imu);
-    EXPECT_NEAR(v_cam.x(), 20.0, HARD_TOLERANCE);  // Cam.X (Right) = IMU.Y (Right)
-    EXPECT_NEAR(v_cam.y(), 30.0, HARD_TOLERANCE);  // Cam.Y (Down) = IMU.Z (Down)
-    EXPECT_NEAR(v_cam.z(), 10.0, HARD_TOLERANCE);  // Cam.Z (Fwd) = IMU.X (Fwd)
+    Vector3D<camera_link, double> v_link{10.0, 20.0, 30.0};  // {F, L, U}
 
-    // CAM -> IMU (Round Trip)
-    auto v_imu_again = frame_cast<imu>(v_cam);
-    EXPECT_NEAR(v_imu_again.x(), v_imu.x(), HARD_TOLERANCE);
-    EXPECT_NEAR(v_imu_again.y(), v_imu.y(), HARD_TOLERANCE);
-    EXPECT_NEAR(v_imu_again.z(), v_imu.z(), HARD_TOLERANCE);
+    // CAMERA LINK (FLU) -> CAMERA OPTICAL (RDF)
+    auto v_cam = frame_cast<camera>(v_link);
+    EXPECT_NEAR(v_cam.x(), -20.0, HARD_TOLERANCE);  // Cam.X (Right) = -Link.Y (Left)
+    EXPECT_NEAR(v_cam.y(), -30.0, HARD_TOLERANCE);  // Cam.Y (Down) = -Link.Z (Up)
+    EXPECT_NEAR(v_cam.z(), 10.0, HARD_TOLERANCE);   // Cam.Z (Fwd) = Link.X (Fwd)
+
+    // CAMERA OPTICAL -> CAMERA LINK (Round Trip)
+    auto v_link_again = frame_cast<camera_link>(v_cam);
+    EXPECT_NEAR(v_link_again.x(), v_link.x(), HARD_TOLERANCE);
+    EXPECT_NEAR(v_link_again.y(), v_link.y(), HARD_TOLERANCE);
+    EXPECT_NEAR(v_link_again.z(), v_link.z(), HARD_TOLERANCE);
+
+    // IMU -> BODY needs the calibration: here an identity mounting.
+    Rotation<frd, imu> R_body_imu;
+    Vector3D<frd> v_body = R_body_imu * v_imu;
+    EXPECT_NEAR(v_body.forward(), 10.0, HARD_TOLERANCE);
+    EXPECT_NEAR(v_body.right(), 20.0, HARD_TOLERANCE);
+    EXPECT_NEAR(v_body.down(), 30.0, HARD_TOLERANCE);
 }
 
 // --- Compile-Time Safety Test ---
@@ -199,7 +211,7 @@ TEST_F(TransformationConversionTest, FrameTransformGeocentric) {
     Coordinate3D<lla, double> lla_pos(0.0, 0.0, 0.0);
 
     // Transform to ECEF
-    auto ecef_pos = frame_transform<ecef>(lla_pos, earth);
+    auto ecef_pos = frame_transform<ecef>(lla_pos);
 
     // Expected ECEF coordinates:
     // X should be the Earth's semi-major axis.
@@ -216,7 +228,7 @@ TEST_F(TransformationConversionTest, FrameTransformRoundTrip) {
     Coordinate3D<lla, double> original_lla(30.0, -90.0, 1000.0);
 
     // Forward transformation: LLA -> ECEF
-    auto ecef_pos = frame_transform<ecef>(original_lla, earth);
+    auto ecef_pos = frame_transform<ecef>(original_lla);
     const double exp_xe = 0.0;
     const double exp_ye = -5529122.66;  // approximated to cm
     const double exp_ze = 3170873.74;   // approximated to cm
@@ -225,7 +237,7 @@ TEST_F(TransformationConversionTest, FrameTransformRoundTrip) {
     EXPECT_NEAR(ecef_pos.z(), exp_ze, CM_LEVEL_TOLERANCE);
 
     // Inverse transformation: ECEF -> LLA
-    auto final_lla = frame_transform<lla>(ecef_pos, earth);
+    auto final_lla = frame_transform<lla>(ecef_pos);
 
     // The final LLA should be extremely close to the original
     EXPECT_NEAR(final_lla.latitude(), original_lla.latitude(), SOFT_TOLERANCE);
@@ -239,7 +251,7 @@ TEST_F(TransformationConversionTest, FrameTransformRoundTrip) {
 TEST_F(TransformationConversionTest, FrameTransformLocalTangent) {
     // Define the origin of our local NED world in LLA
     Coordinate3D<lla, double> local_origin(45.0, 10.0, 100.0);
-    auto local_origin_ecef = frame_transform<ecef>(local_origin, earth);
+    auto local_origin_ecef = frame_transform<ecef>(local_origin);
 
     const double lat_origin_rad = local_origin.latitude(AngleUnit::Rad);
 
@@ -252,7 +264,7 @@ TEST_F(TransformationConversionTest, FrameTransformLocalTangent) {
     Vector3D<lla> lla_displacement = point_to_transform - local_origin;
 
     // Transform the point into the local NED frame centered at the origin
-    auto local_pos = frame_transform<ned>(point_to_transform, local_origin, earth);
+    auto local_pos = frame_transform<ned>(point_to_transform, local_origin);
 
     // Calculate the (approximated) expected North and East distances using radii of curvature
     const double expected_north = lla_displacement.delta_latitude(AngleUnit::Rad) *
@@ -270,16 +282,16 @@ TEST_F(TransformationConversionTest, FrameTransformLocalTangent) {
 
     // recomputation, using different origin frame
     {
-        auto local_pos = frame_transform<nwu>(point_to_transform, local_origin_ecef, earth);
+        auto local_pos_nwu = frame_transform<nwu>(point_to_transform, local_origin_ecef);
         // Check if the transformed coordinates are close to the expected planar projection
-        EXPECT_NEAR(local_pos.north(), expected_north, SOFT_TOLERANCE);
-        EXPECT_NEAR(local_pos.west(), -expected_east, SOFT_TOLERANCE);
-        EXPECT_NEAR(local_pos.up(), -expected_down, SOFT_TOLERANCE);
+        EXPECT_NEAR(local_pos_nwu.north(), expected_north, SOFT_TOLERANCE);
+        EXPECT_NEAR(local_pos_nwu.west(), -expected_east, SOFT_TOLERANCE);
+        EXPECT_NEAR(local_pos_nwu.up(), -expected_down, SOFT_TOLERANCE);
     }
 
     // revert: to lla
     {
-        auto lla_again = frame_transform<lla>(local_pos, local_origin, earth);
+        auto lla_again = frame_transform<lla>(local_pos, local_origin);
 
         // Check if the transformed coordinates are close to the expected planar projection
         EXPECT_NEAR(lla_again.latitude(), point_to_transform.latitude(),
@@ -289,8 +301,8 @@ TEST_F(TransformationConversionTest, FrameTransformLocalTangent) {
     }
     // revert: to ecef
     {
-        auto ecef_p = frame_transform<ecef>(point_to_transform, earth);
-        auto ecef_again = frame_transform<ecef>(local_pos, local_origin, earth);
+        auto ecef_p = frame_transform<ecef>(point_to_transform);
+        auto ecef_again = frame_transform<ecef>(local_pos, local_origin);
 
         // Check if the transformed coordinates are close to the expected planar projection
         EXPECT_NEAR(ecef_p.x(), ecef_again.x(),

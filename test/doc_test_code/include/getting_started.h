@@ -50,20 +50,18 @@ void test_geometry_transform() {
     Coordinate3D<lla> local_origin(41.9028, 12.4964, 50.0);  // Lat/Lon in deg, Alt in m
     Coordinate3D<lla> target_gps_point(41.9030, 12.4966, 60.0);
 
-    auto earthmodel = EarthModelWGS84<double>();
-
     // This performs a runtime projection of the GPS point onto a flat plane at the origin.
-    Coordinate3D<ned> target_in_local_ned =
-        frame_transform<ned>(target_gps_point, local_origin, earthmodel);
+    // The ellipsoid is the one of the datum of the frames (WGS-84).
+    Coordinate3D<ned> target_in_local_ned = frame_transform<ned>(target_gps_point, local_origin);
 
     std::cout << "Target GPS in Local NED Frame: " << target_in_local_ned << " (meters)"
               << std::endl;
     // Convert a LLA position to ECEF
-    auto local_origin_ecef = frame_transform<ecef>(local_origin, earthmodel);
+    auto local_origin_ecef = frame_transform<ecef>(local_origin);
     std::cout << "Local Origin in ECEF: " << local_origin_ecef << std::endl;
 
     // The same local NED position can be obtained with the same origin expressed in ECEF frame
-    target_in_local_ned = frame_transform<ned>(target_gps_point, local_origin_ecef, earthmodel);
+    target_in_local_ned = frame_transform<ned>(target_gps_point, local_origin_ecef);
     std::cout << "Target GPS in Local NED Frame (from ecef origin): " << target_in_local_ned
               << " (meters)" << std::endl;
 }

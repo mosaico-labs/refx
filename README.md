@@ -64,6 +64,8 @@ Special thanks to [@valgur](https://github.com/valgur) for adding Conan support.
 ## Requirements
 Developing with refx requires only a C++17 compatible compiler, running tests requires Google Test as dependency (downloaded automatically by CMake).
 
+> **IDE note.** The named accessors (`north()`, `latitude()`, ...) are generated at compile time from the frame definition. If your IDE reports them as missing members while the code compiles, its code analysis is not running in C++17 mode. In VS Code (C/C++ extension) set `"C_Cpp.default.cppStandard": "c++17"`, or let CMake Tools provide the configuration with `"C_Cpp.default.configurationProvider": "ms-vscode.cmake-tools"`.
+
 ## Getting Started
 
 Using `refx` is straightforward. The following example demonstrates the core features of the library: creating frame-aware vectors and coordinates, leveraging compile-time safety, and performing transformations.
@@ -123,20 +125,18 @@ int main() {
     Coordinate3D<lla> local_origin(41.9028, 12.4964, 50.0);  // Lat/Lon in deg, Alt in m
     Coordinate3D<lla> target_gps_point(41.9030, 12.4966, 60.0);
 
-    auto earthmodel = EarthModelWGS84<double>();
-
     // This performs a runtime projection of the GPS point onto a flat plane at the origin.
-    Coordinate3D<ned> target_in_local_ned =
-        frame_transform<ned>(target_gps_point, local_origin, earthmodel);
+    // The ellipsoid is the one of the datum of the frames (WGS-84).
+    Coordinate3D<ned> target_in_local_ned = frame_transform<ned>(target_gps_point, local_origin);
 
     std::cout << "Target GPS in Local NED Frame: " << target_in_local_ned << " (meters)"
               << std::endl;   
     // Convert a LLA position to ECEF
-    auto local_origin_ecef = frame_transform<ecef>(local_origin, earthmodel);
+    auto local_origin_ecef = frame_transform<ecef>(local_origin);
     std::cout << "Local Origin in ECEF: " << local_origin_ecef << std::endl;
 
     // The same local NED position can be obtained with the same origin expressed in ECEF frame
-    target_in_local_ned = frame_transform<ned>(target_gps_point, local_origin_ecef, earthmodel);
+    target_in_local_ned = frame_transform<ned>(target_gps_point, local_origin_ecef);
     std::cout << "Target GPS in Local NED Frame (from ecef origin): " << target_in_local_ned
               << " (meters)" << std::endl;
 
