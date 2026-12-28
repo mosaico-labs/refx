@@ -1,0 +1,34 @@
+---
+title: Hub
+sidebar_position: 0
+slug: /
+description: "Top-level documentation index for refx, a compile-time safe C++ library for coordinate frames, geometry and geodetic transformations in robotics and navigation."
+---
+
+import DocCardGrid, { Section, Card } from '@site/src/components/DocCardGrid';
+
+# refx Doc Hub
+
+refx is a header-only C++17 library that encodes coordinate frames into the type system, so that mixing incompatible frames is a compile-time error.
+These docs cover everything from adding refx to your project to geodetic transformations, pick a section to get started.
+
+<DocCardGrid>
+  <Section title="First steps" description="New to refx? Start here to understand the library and add it to your project.">
+    <Card full title="Overview" href="/hello" icon="book">What refx is, why it exists, and how it keeps frames safe at compile time.</Card>
+    <Card full title="Getting Started" href="/getting_started" icon="rocket">Install refx and write your first frame-aware code in under five minutes.</Card>
+    <Card full title="Core Concepts" href="/short_doc" icon="bulb">Frames, axis systems, frame tags, geometric types and how they fit together.</Card>
+  </Section>
+  <Section title="API Reference" description="Classes, functions and predefined types, header by header.">
+    <Card title="Frames" href="/full_doc/frames_h" icon="compass">Frame tags, axis systems and the predefined frames.</Card>
+    <Card title="Geometry" href="/full_doc/geometry_h" icon="cube">Vectors, coordinates, rotations and transformations.</Card>
+    <Card title="Models" href="/full_doc/models_h" icon="globe">Reference ellipsoids, gravity and magnetic field models.</Card>
+    <Card title="Transformations" href="/full_doc/transformations_h" icon="transform">`frame_cast` and `frame_transform` between frames.</Card>
+    <Card title="Math" href="/full_doc/math_h" icon="function">Lightweight mathematical utilities.</Card>
+    <Card title="Frame Axis Reference" href="/full_doc/frameaxis" icon="axes">All the predefined axis configurations.</Card>
+    <Card title="Frame Tags Reference" href="/full_doc/frametags" icon="tag">All the frame tags and what they allow.</Card>
+  </Section>
+  <Section title="Cookbook" description="Practical recipes for common problems in robotics and navigation.">
+    <Card title="IMU Compensation" href="/cookbook/imu_comp" icon="gauge">Correct raw IMU readings for gravity and Earth rotation.</Card>
+    <Card title="Sensor to Global Position" href="/cookbook/relative_to_global" icon="crosshair">Locate a sensor detection in a global frame.</Card>
+  </Section>
+</DocCardGrid>
