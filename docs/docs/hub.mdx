@@ -10,25 +10,40 @@ import DocCardGrid, { Section, Card } from '@site/src/components/DocCardGrid';
 # refx Doc Hub
 
 refx is a header-only C++17 library that encodes coordinate frames into the type system, so that mixing incompatible frames is a compile-time error.
-These docs cover everything from adding refx to your project to geodetic transformations, pick a section to get started.
 
 <DocCardGrid>
-  <Section title="First steps" description="New to refx? Start here to understand the library and add it to your project.">
-    <Card full title="Overview" href="/hello" icon="book">What refx is, why it exists, and how it keeps frames safe at compile time.</Card>
-    <Card full title="Getting Started" href="/getting_started" icon="rocket">Install refx and write your first frame-aware code in under five minutes.</Card>
-    <Card full title="Core Concepts" href="/short_doc" icon="bulb">Frames, axis systems, frame tags, geometric types and how they fit together.</Card>
+  <Section title="First steps" description="New to refx? Start here.">
+    <Card full title="Overview" href="/hello" icon="book">What refx is and what it checks at compile time.</Card>
+    <Card full title="Getting Started" href="/getting_started" icon="rocket">Install refx and run a first example.</Card>
+    <Card full title="Core Concepts" href="/short_doc" icon="bulb">Convention × instance, positions vs vectors, the conversion rule, safety levels.</Card>
+  </Section>
+  <Section title="Learn: the basics" description="One task per page, with code and output.">
+    <Card title="Positions and Vectors" href="/learn/positions_and_vectors" icon="pin">Coordinate3D, Vector3D, accessors and arithmetic.</Card>
+    <Card title="Rotations and Attitude" href="/learn/rotations" icon="attitude">Rotation, Euler angles, quaternions.</Card>
+    <Card title="Poses and Sensor Extrinsics" href="/learn/poses" icon="cube">Transformation between Cartesian frames.</Card>
+    <Card title="Changing Convention" href="/learn/changing_convention" icon="swap">frame_cast: NED ↔ ENU, FRD ↔ FLU, ...</Card>
+    <Card title="Global and Local Positions" href="/learn/global_and_local" icon="globe">frame_transform: LLA, ECEF, NED, AER.</Card>
+  </Section>
+  <Section title="Learn: customization" description="Your own frames, labels, instances and models.">
+    <Card title="Custom Frames" href="/learn/custom_frames" icon="axes">New conventions and sensor frames.</Card>
+    <Card title="Custom Labels and Accessors" href="/learn/custom_labels" icon="tag">New axis names and families.</Card>
+    <Card title="Vehicles, Origins and Datums" href="/learn/frame_instances" icon="stack">Frame instances: level-2 safety.</Card>
+    <Card title="Gravity and Earth Models" href="/learn/earth_models" icon="gauge">Ellipsoids, gravity, radii of curvature.</Card>
+    <Card title="Using refx with Eigen" href="/learn/eigen" icon="code">Conversions to and from Eigen types.</Card>
+    <Card title="Reading Compile Errors" href="/learn/compile_errors" icon="warning">What each error means and how to fix it.</Card>
+  </Section>
+  <Section title="Learn: applications" description="Complete examples from navigation.">
+    <Card title="IMU Compensation" href="/learn/imu_compensation" icon="gauge">Remove gravity and Earth rotation from IMU readings.</Card>
+    <Card title="Sensor to Global Position" href="/learn/sensor_to_global" icon="crosshair">From a radar detection to latitude and longitude.</Card>
   </Section>
   <Section title="API Reference" description="Classes, functions and predefined types, header by header.">
-    <Card title="Frames" href="/full_doc/frames_h" icon="compass">Frame tags, axis systems and the predefined frames.</Card>
-    <Card title="Geometry" href="/full_doc/geometry_h" icon="cube">Vectors, coordinates, rotations and transformations.</Card>
-    <Card title="Models" href="/full_doc/models_h" icon="globe">Reference ellipsoids, gravity and magnetic field models.</Card>
-    <Card title="Transformations" href="/full_doc/transformations_h" icon="transform">`frame_cast` and `frame_transform` between frames.</Card>
-    <Card title="Math" href="/full_doc/math_h" icon="function">Lightweight mathematical utilities.</Card>
-    <Card title="Frame Axis Reference" href="/full_doc/frameaxis" icon="axes">All the predefined axis configurations.</Card>
-    <Card title="Frame Tags Reference" href="/full_doc/frametags" icon="tag">All the frame tags and what they allow.</Card>
-  </Section>
-  <Section title="Cookbook" description="Practical recipes for common problems in robotics and navigation.">
-    <Card title="IMU Compensation" href="/cookbook/imu_comp" icon="gauge">Correct raw IMU readings for gravity and Earth rotation.</Card>
-    <Card title="Sensor to Global Position" href="/cookbook/relative_to_global" icon="crosshair">Locate a sensor detection in a global frame.</Card>
+    <Card title="Frames" href="/full_doc/frames_h" icon="compass">frame, axes, labels, families, instances.</Card>
+    <Card title="Built-in Frames" href="/full_doc/builtin_frames" icon="puzzle">All predefined frames, conventions and labels.</Card>
+    <Card title="Vectors and Coordinates" href="/full_doc/geometry_h" icon="pin">Vector3D, Coordinate3D and their operators.</Card>
+    <Card title="Rotations" href="/full_doc/rotations_h" icon="attitude">Rotation, EulerAngles, UnitQuaternion.</Card>
+    <Card title="Poses" href="/full_doc/transformation_h" icon="cube">Transformation.</Card>
+    <Card title="Conversions" href="/full_doc/transformations_h" icon="transform">frame_cast and frame_transform.</Card>
+    <Card title="Earth Models" href="/full_doc/models_h" icon="globe">Ellipsoids, gravity, magnetic field.</Card>
+    <Card title="Math" href="/full_doc/math_h" icon="function">Angle utilities.</Card>
   </Section>
 </DocCardGrid>

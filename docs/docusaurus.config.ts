@@ -48,7 +48,44 @@ const config: Config = {
     {
       generateLLMsTxt: true,
       generateLLMsFullTxt: true,
+      // llms.txt links to a Markdown copy of each page (served next to the HTML), with its description
       generateMarkdownFiles: true,
+      excludeImports: true,
+      // The hub is a grid of cards linking to the other pages: nothing to read for an LLM
+      ignoreFiles: ['hub.mdx'],
+      // Same order as the sidebar: first steps, Learn, API Reference
+      includeOrder: [
+        'hello.md',
+        'getting_started.md',
+        'short_doc.md',
+        'learn/positions_and_vectors.md',
+        'learn/rotations.md',
+        'learn/poses.md',
+        'learn/changing_convention.md',
+        'learn/global_and_local.md',
+        'learn/custom_frames.md',
+        'learn/custom_labels.md',
+        'learn/frame_instances.md',
+        'learn/earth_models.md',
+        'learn/eigen.md',
+        'learn/compile_errors.md',
+        'learn/imu_compensation.md',
+        'learn/sensor_to_global.md',
+        'full_doc/frames_h.md',
+        'full_doc/builtin_frames.md',
+        'full_doc/geometry_h.md',
+        'full_doc/rotations_h.md',
+        'full_doc/transformation_h.md',
+        'full_doc/transformations_h.md',
+        'full_doc/models_h.md',
+        'full_doc/math_h.md',
+      ],
+      rootContent: [
+        'refx is a header-only C++17 library: every vector, position, rotation and pose carries its coordinate frame in its type, so mixing frames does not compile.',
+        '',
+        'The pages are listed in reading order: Overview, Getting Started and Core Concepts first; then the Learn guides (learn/, one task per page, with code and output); then the API Reference (full_doc/, one page per header).',
+        'Each link points to the Markdown source of the page. The code of every example is compiled and run in CI (test/doc_test_code in the repository).',
+      ].join('\n'),
     }
   ]],
 

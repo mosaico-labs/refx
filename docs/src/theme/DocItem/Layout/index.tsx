@@ -105,9 +105,12 @@ export default function DocItemLayout({ children }: Props): ReactNode {
           <article>
             <DocBreadcrumbs />
             <DocVersionBadge />
-            <div className={styles.docToolbar}>
-              <RawMarkdownButton source={metadata.source} />
-            </div>
+            {/* The hub (home) is a grid of cards: no Markdown copy is generated for it */}
+            {metadata.slug !== '/' && (
+              <div className={styles.docToolbar}>
+                <RawMarkdownButton source={metadata.source} />
+              </div>
+            )}
             {docTOC.mobile}
             <DocItemContent>{children}</DocItemContent>
             <DocItemFooter />

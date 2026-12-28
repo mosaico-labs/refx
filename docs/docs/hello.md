@@ -1,45 +1,30 @@
 ---
 sidebar_position: 1
 sidebar_label: Overview
+description: "What refx is: a header-only C++17 library that puts coordinate frames in the type system, so frame mistakes become compile errors."
 ---
 
 # The `refx` Library
 
-`refx` is a modern C++ header-only library for robust robotics and navigation applications. It leverages the C++ type system to enforce coordinate frame correctness at compile-time, preventing an entire class of common runtime errors by making invalid geometric operations a compilation failure.
+`refx` is a header-only C++17 library for robotics and navigation. Every vector, position, rotation and pose carries its coordinate frame in its type: mixing frames, or applying an operation that makes no sense, does not compile.
 
-The library's core philosophy is the separation of a frame's name, its axis structure, and its semantic classification. It provides a suite of frame-aware geometric types, a powerful transformation API, and a set of standard physical models for high-fidelity geodetic calculations.
+```cpp
+Vector3D<ned> velocity_world(10.0, 5.0, 0.0);
+Vector3D<frd> velocity_body(1.0, 0.0, 0.0);
 
-## Key Features
+auto sum = velocity_world + velocity_body;  // compile error: different frames
+```
 
-  * **Compile-Time Safety**: Enforces frame-aware mathematics for vectors, rotations, and transformations. Operations between incompatible frames are caught by the compiler.
-  * **Expressive Geometry Types**: Provides strongly-typed classes like [`Vector3D<Frame>`](full_doc/geometry_h#vectors), [`Coordinate3D<Frame>`](full_doc/geometry_h#coordinates), [`Rotation<To, From>`](full_doc/geometry_h#rotation), and [`Transformation<To, From>`](full_doc/geometry_h#transformations).
-  * **Comprehensive Frame System**: Includes a rich set of predefined geodetic, local-tangent, body, and sensor frames ([`lla`](full_doc/frames_h#latitude-longitude-altitude-lla), [`ned`](full_doc/frames_h#north-east-down-ned), [`frd`](full_doc/frames_h#forward-right-down-frd), [`imu`](full_doc/frames_h#imu-imu), etc.) and is fully extensible with user-defined frames.
-  * **High-Fidelity Models**: Ships with standard [geodetic models](full_doc/models_h#earth-model), including [**WGS-84**](https://en.wikipedia.org/wiki/World_Geodetic_System) and [**GRS-80**](https://en.wikipedia.org/wiki/Geodetic_Reference_System_1980) [reference ellipsoids](full_doc/models_h#reference-ellipsoid) and [gravity models](full_doc/models_h#gravity-model), for accurate real-world calculations.
-  * **Powerful Transformation API**: Offers a unified API with [`frame_cast`](full_doc/transformations_h#co-origin-conversion-frame_cast) for simple co-origin conversions and [`frame_transform`](full_doc/transformations_h#complex-transformations-frame_transform) for complex, model-based geodetic projections.
+## Features
+
+- **Frames as types.** A frame is a convention (which axes, in which order) plus an instance (which datum, origin, vehicle or sensor). See [Core Concepts](short_doc).
+- **Positions vs vectors.** [`Coordinate3D`](full_doc/geometry_h#coordinate3d) and [`Vector3D`](full_doc/geometry_h#vector3d) follow affine rules; angular components wrap correctly.
+- **Checked rotations and poses.** [`Rotation<To, From>`](full_doc/rotations_h) and [`Transformation<To, From>`](full_doc/transformation_h) compose only along a valid chain.
+- **One conversion API.** [`frame_cast`](full_doc/transformations_h#frame_cast) re-labels axes at zero cost; [`frame_transform`](full_doc/transformations_h#frame_transform) handles geodetic, spherical and local conversions.
+- **Built-in frames, open to extension.** `lla`, `ecef`, `ned`, `enu`, `frd`, `imu`, `camera`, ... ([catalog](full_doc/builtin_frames)), plus your own frames, labels and datums.
+- **Earth models.** WGS-84 and GRS-80 ellipsoids and normal gravity ([Earth Models](full_doc/models_h)).
+- **Optional Eigen interop** ([Using refx with Eigen](learn/eigen)).
 
 ## Requirements
 
-Developing with refx requires only a C++17 compatible compiler. Running library unit-tests requires [Google Test](https://github.com/google/googletest) as dependency (downloaded automatically by CMake).
-
-## Safety Through Types
-
-In complex navigation systems, ensuring the semantic correctness of coordinate frames is critical. Implicit conventions often lead to runtime errors when, for example, a vector in a body frame is incorrectly added to a vector in a world frame.
-
-`refx` prevents this by encoding the frame into the type itself. The following code will not compile, saving hours of potential debugging:
-
-```cpp
-#include <refx/geometry.h>
-
-int main() {
-    // A velocity vector in the world (NED) frame
-    refx::Vector3D<refx::ned> velocity_world(10.0, 5.0, 0.0);
-
-    // A velocity vector in the vehicle's body (FRD) frame
-    refx::Vector3D<refx::frd> velocity_body(1.0, 0.0, 0.0);
-
-    // COMPILE-TIME ERROR: static assertion failed due to different FrameTags.
-    auto invalid_sum = velocity_world + velocity_body;
-
-    return 0;
-}
-```
+A C++17 compiler. Nothing else. See [Getting Started](getting_started).

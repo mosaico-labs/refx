@@ -14,6 +14,13 @@ import {
   GaugeIcon,
   CrosshairIcon,
   CaretRightIcon,
+  MapPinIcon,
+  ArrowsLeftRightIcon,
+  PuzzlePieceIcon,
+  WarningIcon,
+  StackIcon,
+  AirplaneTiltIcon,
+  CodeIcon,
 } from '@phosphor-icons/react';
 import styles from './styles.module.css';
 
@@ -32,6 +39,13 @@ const ICONS: Record<string, ReactNode> = {
   tag: <TagIcon {...ICON_PROPS} />,
   gauge: <GaugeIcon {...ICON_PROPS} />,
   crosshair: <CrosshairIcon {...ICON_PROPS} />,
+  pin: <MapPinIcon {...ICON_PROPS} />,
+  swap: <ArrowsLeftRightIcon {...ICON_PROPS} />,
+  puzzle: <PuzzlePieceIcon {...ICON_PROPS} />,
+  warning: <WarningIcon {...ICON_PROPS} />,
+  stack: <StackIcon {...ICON_PROPS} />,
+  attitude: <AirplaneTiltIcon {...ICON_PROPS} />,
+  code: <CodeIcon {...ICON_PROPS} />,
 };
 
 type CardProps = {

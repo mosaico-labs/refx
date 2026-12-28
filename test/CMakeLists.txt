@@ -19,6 +19,8 @@ gtest_discover_tests(test_example)
 
 add_executable(doc_test_code doc_test_code/main.cpp)
 target_link_libraries(doc_test_code PRIVATE refx)
+# Run the code of the documentation pages: an example that stops compiling or crashes fails CI.
+add_test(NAME doc_examples COMMAND doc_test_code)
 
 
 

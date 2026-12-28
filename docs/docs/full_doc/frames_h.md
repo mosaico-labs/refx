@@ -1,467 +1,261 @@
 ---
+title: Frames
 sidebar_position: 1
+description: "API reference of the frame model: frame, axes, families, labels, AxisDomain, instances, frame traits."
 ---
 
-Frames
-===
-
-This header defines the architectural building blocks for the library's type-safe coordinate frame system. 
-It introduces the concepts of **[Frame Tags](#frame-tags)** for high-level classification, **[Axis Systems](#axis-systems)** to describe a frame's geometric or semantic structure, and finally, the specific **[Frame](#frames-1)** definitions used throughout the library. The core architectural philosophy is the **separation of concerns** between a frame's semantic name (e.g., `ned`), its underlying axis structure and its semantic classification.
+# Frames
 
 ```cpp
-// The gateway to the frame definitions
-#include <refx/frames.h>
+#include <refx/frames.h>   // or <refx/refx.h>
 ```
 
-## Frame Tags
+A frame is a **convention** (`axes<L0, L1, L2>`: what the three components mean, in which order) attached to an **instance** (which physical frame it is: a datum, a local origin, a vehicle, a sensor). The two parts decide what the compiler allows: operations need the same frame, `frame_cast` needs the same instance and family, `frame_transform` uses the instance to pick a model. Concepts: [Core Concepts](../short_doc). Built-in frames, conventions and labels: [Built-in Frames](builtin_frames).
 
-The `FrameTag` enum provides a high-level, semantic classification for different families of coordinate frames. This allows for compile-time checks to ensure that operations are only performed between conceptually compatible frames (e.g., preventing the direct conversion of a sensor-frame vector to a geocentric frame without an intermediate transformation).
+All the types on this page are in namespace `refx`; the built-in labels are in `refx::labels`.
+
+## `frame`
 
 ```cpp
-enum class FrameTag {
-    Geocentric,   // frame-tag for geocentric (Earth-centered) coordinate frames.
-    LocalTangent, // frame-tag for local tangent plane coordinate frames
-    Body,         // frame-tag for frames rigidly attached to a moving body
-    Sensor        // frame-tag for frames rigidly attached to a sensor mounted on a body
+template <typename Axes, typename Instance>
+struct frame {
+    using axes_type = Axes;
+    using instance_type = Instance;
 };
 ```
 
-#### Geocentric
+| Parameter | |
+|---|---|
+| `Axes` | an `axes<L0, L1, L2>`: the convention |
+| `Instance` | any type: a datum, `local_tangent<>`, `local_level<>`, `vehicle_body`, a user tag, ... |
 
-A tag for geocentric (Earth-centered) coordinate frames. These frames have their origin at the center of mass of the Earth and are used for absolute, planet-wide positioning.
-
-  * **Examples**: [`ecef`](#earth-centered-earth-fixed-ecef) (Earth-Centered, Earth-Fixed), [`lla`](#latitude-longitude-altitude-lla) (Latitude, Longitude, Altitude).
-
-#### LocalTangent
-
-A tag for local tangent plane coordinate frames. These are Cartesian systems anchored to a specific point on the Earth's surface or on a moving platform, representing a "flat Earth" approximation valid for local-area navigation.
-
-  * **Examples**: [`ned`](#north-east-down-ned) (North-East-Down), [`enu`](#east-north-up-enu) (East-North-Up).
-
-#### Body
-
-A tag for frames rigidly attached to a moving body. These frames have their origin at a reference point on a vehicle or object (e.g., its center of gravity) and move and rotate with it.
-
-  * **Examples**: [`frd`](#forward-right-down-frd) (Forward-Right-Down), [`flu`](#forward-left-up-flu) (Forward-Left-Up).
-
-#### Sensor
-
-A tag for frames rigidly attached to a sensor mounted on a body. The relationship between a *sensor* frame and a *body* frame is defined by an extrinsic calibration [`Transformation`](geometry_h#transformations).
-
-  * **Examples**: [`imu`](#imu-imu), [`camera`](#camera-camera).
-
-
-## Axis Systems
-
-The library separates a frame's semantic name (e.g., *ned*) from its underlying axis structure. This allows compile-time validation and enables generic algorithms to adapt their behavior based on a frame's properties.
-
-### Component Mathematical Properties
-
-The `AxisDomain` enum tags each component of a coordinate or vector with its mathematical properties, allowing arithmetic operators to apply the correct logic at compile time (e.g., linear subtraction vs. shortest-angle logic for angular elements).
+A frame is a pure type: it has no data and no runtime cost. Use it directly, or derive a named type, which gives shorter compiler messages:
 
 ```cpp
-enum class AxisDomain {
-    Linear,
-    WrappedAngular90,
-    WrappedAngular180,
-    WrappedAngular360,
-    WrappedAngularPi2,
-    WrappedAngularPi,
-    WrappedAngular2Pi
+struct drone2 {};                                  // an instance: any empty struct
+struct drone2_frd : frame<frd_axes, drone2> {};    // named frame
+using drone2_flu = frame<flu_axes, drone2>;        // unnamed frame, also valid
+
+static_assert(is_same_instance_v<drone2_frd, drone2_flu>);       // same drone
+static_assert(!is_same_instance_v<drone2_frd, frd>);             // not the built-in vehicle
+static_assert(is_same_frame_v<frame<frd_axes, drone2>, drone2_frd>);
+```
+
+Two frames with the same `Axes` and the same `Instance` are the same frame, even when declared as different types. A built-in frame also has a `static constexpr auto name` (`ned::name` is `"ned"`); user frames may add one.
+
+## `axes`
+
+```cpp
+template <typename L0, typename L1, typename L2>
+struct axes;
+```
+
+The convention: the labels of the first, second and third component. Each label lies on one of the three *abstract directions* of its family (0, 1, 2) with a sign: `Forward` is direction 0 with `+1`, `Backward` is direction 0 with `-1`.
+
+| Member | |
+|---|---|
+| `family` | the family of the labels |
+| `label0`, `label1`, `label2` | the labels |
+| `abstract_axis[3]` | abstract direction (0, 1, 2) of each component |
+| `sign[3]` | `+1` / `-1` of each component with respect to its direction |
+| `domain[3]` | `AxisDomain` of each component |
+| `handedness()` | `+1` if right-handed, `-1` otherwise |
+| `slot_of(a)` | index of the component on abstract direction `a` |
+
+```cpp
+// A body convention: right, backward, down.
+using rbd_axes = axes<labels::Right, labels::Backward, labels::BodyDown>;
+
+static_assert(std::is_same_v<rbd_axes::family, body_family>);
+static_assert(rbd_axes::slot_of(0) == 1);       // the forward direction is the 2nd component...
+static_assert(rbd_axes::sign[1] == -1);         // ...with opposite sign (Backward)
+static_assert(rbd_axes::handedness() == +1);
+
+Coordinate3D<frame<rbd_axes, vehicle_body>> q(1.0, 2.0, 3.0);
+frame_cast<frd>(q);   // [-2, 1, 3]
+```
+
+`frame_cast` uses `slot_of` and `sign` to build the permutation between two conventions.
+
+The convention is checked when the `axes` type is instantiated:
+
+| Rule | Error message |
+|---|---|
+| every parameter is a label | *`axes<>` accepts only axis labels* |
+| all labels in one family | *All the labels of a frame must belong to the same family* |
+| no two labels on the same direction | *Degenerate axes: two labels lie on the same abstract direction.* |
+| right-handed, if the family is Cartesian | *Cartesian frames must be right-handed.* |
+
+`is_axes_v<T>` is `true` if `T` is an `axes<>`.
+
+## Families
+
+```cpp
+template <bool Cartesian>
+struct family_base { static constexpr bool cartesian = Cartesian; };
+```
+
+A family is the vocabulary of a set of labels: labels of one family can be permuted into each other with `frame_cast`; labels of different families cannot be mixed in a convention.
+
+| Family | Cartesian | Describes |
+|---|---|---|
+| `earth_local_family` | yes | North, East, Down and opposites |
+| `body_family` | yes | Forward, Right, Down and opposites (bodies and sensors) |
+| `wander_family` | yes | wander-azimuth horizontal axes and vertical |
+| `geocentric_family` | yes | ECEF axes |
+| `geodetic_family` | no | latitude, longitude, ellipsoidal height |
+| `geodetic_msl_family` | no | latitude, longitude, orthometric height |
+| `spherical_family` | no | azimuth, elevation, range |
+
+Cartesian families allow `dot`, `cross`, `Rotation` and `Transformation`. A user family derives from `family_base`:
+
+```cpp
+struct my_family : family_base<true> {};   // a new Cartesian vocabulary
+```
+
+A user family has no model to other families: its frames convert with `frame_cast` among themselves, and with rotations if Cartesian.
+
+## Labels
+
+```cpp
+template <typename Family, std::size_t Axis, int Sign, AxisDomain Domain>
+struct label_base;
+```
+
+A label is a type that names one axis. It is defined with a macro, which also generates the accessors of `Vector3D` and `Coordinate3D`:
+
+| Macro | Coordinate accessor | Vector accessor | Use for |
+|---|---|---|---|
+| `REFX_CARTESIAN_LABEL(Name, acc, Family, axis, sign)` | `acc()` | `acc()` | axes of Cartesian families |
+| `REFX_SEMANTIC_LABEL(Name, acc, Family, axis, sign)` | `acc()` | `delta_acc()` | linear components of non-Cartesian families (altitude, range) |
+| `REFX_ANGULAR_LABEL(Name, acc, Family, axis, sign, Domain)` | `acc()`, `acc(AngleUnit)` | `delta_acc()`, `delta_acc(AngleUnit)` | angles (latitude, azimuth); `Domain` must be a degree domain |
+| `REFX_UNNAMED_LABEL(Name, Family, axis, sign)` | none | none | axes without a natural name (ECEF, wander) |
+
+`axis` is the abstract direction (0, 1 or 2), `sign` is `+1` or `-1`. Two labels on the same direction with opposite signs are opposites (`Up` and `Down`): `frame_cast` negates the component.
+
+```cpp
+// Marine hull axes: same directions as Forward / Right / BodyDown, with their own names.
+REFX_CARTESIAN_LABEL(Bow, bow, body_family, 0, +1)
+REFX_CARTESIAN_LABEL(Starboard, starboard, body_family, 1, +1)
+REFX_CARTESIAN_LABEL(Keel, keel, body_family, 2, +1)
+
+struct hull : frame<axes<Bow, Starboard, Keel>, vehicle_body> {};
+
+Vector3D<hull> h(1.0, 2.0, 3.0);
+h.starboard();          // 2
+frame_cast<frd>(h);     // [1, 2, 3]: same vehicle, same directions
+```
+
+Call the macros at namespace scope. `is_label_v<T>` is `true` if `T` is a label. Guide: [Custom Labels](../learn/custom_labels).
+
+## `AxisDomain`
+
+```cpp
+enum class AxisDomain { Linear, WrappedAngular90, WrappedAngular180, WrappedAngular360,
+                        WrappedAngularPi2, WrappedAngularPi, WrappedAngular2Pi };
+```
+
+The mathematical domain of a component. Coordinate arithmetic uses it to take the shortest angle in differences and to wrap or reflect after a translation ([Operators](geometry_h#operators)).
+
+| Value | Range | Example |
+|---|---|---|
+| `Linear` | ℝ | north, altitude, range |
+| `WrappedAngular90` | [-90°, 90°], reflected at the limits | latitude, elevation |
+| `WrappedAngular180` | [-180°, 180°) | longitude |
+| `WrappedAngular360` | [0°, 360°) | azimuth |
+| `WrappedAngularPi2`, `WrappedAngularPi`, `WrappedAngular2Pi` | same, in radians | Euler angles |
+
+## Instances
+
+The instance says which physical frame a convention refers to. Frames with different instances never mix and never `frame_cast` into each other.
+
+| Instance | |
+|---|---|
+| `wgs84_datum` | WGS-84 datum, `ellipsoid = wgs84_ellipsoid` (instance of `lla`, `lld`, `ecef`) |
+| `etrs89_datum` | ETRS89 datum, `ellipsoid = grs80_ellipsoid` |
+| `local_tangent<Datum, Tag = default_origin>` | local tangent plane at a fixed origin on `Datum` (instance of `ned`, `enu`, `nwu`, `aer`) |
+| `local_level<Datum, Tag = default_origin>` | local-level frame moving with an entity: vectors and rotations only, no `Coordinate3D` |
+| `wander_azimuth<Datum, Tag = default_origin>` | wander-azimuth frame (instance of `wa_ned`, `wa_enu`) |
+| `vehicle_body` | the vehicle (instance of `frd`, `flu`, `rfu`, `ssh`) |
+| `imu_sensor`, `camera_sensor` | the built-in sensors (`imu`; `camera`, `camera_link`) |
+| `default_origin` | default `Tag` of the local instances |
+
+`Tag` tells apart several origins (or several moving entities) on the same datum:
+
+```cpp
+struct site_b {};
+struct ned_b : frame<ned_axes, local_tangent<wgs84_datum, site_b>> {};   // a second origin
+struct nav : frame<ned_axes, local_level<wgs84_datum>> {};               // moves with the vehicle
+
+// Coordinate3D<nav> p;   // does not compile: a local-level frame has no fixed origin
+```
+
+A **datum** is any type with `using ellipsoid = E;`, where `E` has the members of the [ellipsoid constants](models_h#ellipsoid-constants). Conversions between frames of a datum use that ellipsoid:
+
+```cpp
+struct my_datum {
+    static constexpr auto name = "my_datum";
+    using ellipsoid = my_ellipsoid;   // a struct with the 5 ellipsoid constants
+};
+struct my_lla : frame<lla_axes, my_datum> {};
+struct my_ecef : frame<ecef_axes, my_datum> {};
+```
+
+Any other type is a valid instance (a vehicle, a sensor). Guide: [Vehicles, Origins and Datums](../learn/frame_instances).
+
+| Trait | |
+|---|---|
+| `is_datum_v<I>` | `I` carries an ellipsoid |
+| `instance_datum_t<I>` | datum of a local instance (`void` if none) |
+| `instance_allows_points_v<I>` | `false` for `local_level` |
+| `is_local_tangent_v<I>` | `I` is a `local_tangent<>` |
+
+## Frame traits
+
+```cpp
+template <typename F>
+struct frame_traits {
+    using axes_type;        // convention
+    using instance_type;    // instance
+    using family;           // family of the convention
+    static constexpr bool cartesian;
+    static constexpr bool allows_points;
 };
 ```
 
-  * `Linear`: A standard Euclidean component.
-  * `WrappedAngular90` / `WrappedAngularPi2`: An angular component clamped to a 90-degree (`[-90°, +90°]`) or `π/2` radian (`[-π/2, +π/2]`) range (e.g., Latitude).
-  * `WrappedAngular180` / `WrappedAngularPi`: An angular component that wraps at ±180° or ±π radians (e.g., Longitude).
-  * `WrappedAngular360` / `WrappedAngular2Pi`: An angular component that wraps at 360° or 2π radians (e.g., Azimuth).
+Compile-time queries, useful in `static_assert` and in templates of your own:
 
-### Directional (Cartesian) Axis
-
-This system defines right-handed Cartesian frames using three orthogonal geometric directions from the `AxisDirection` enum.
-
-```cpp
-// Defines the six cardinal directions for constructing Cartesian axes.
-enum class AxisDirection { 
-    Up,
-    Down, 
-    Forw, 
-    Back, 
-    Left, 
-    Right 
-};
-```
-The library provides [all of the 24](frameaxis#directional-axis-cartesian) possible right-handed frame axis configurations.
+| Alias / constant | |
+|---|---|
+| `is_frame_v<F>` | `F` is a `frame<>` or derives from one |
+| `frame_axes_t<F>`, `frame_instance_t<F>`, `frame_family_t<F>` | parts of `F` |
+| `is_cartesian_frame_v<F>` | the family of `F` is Cartesian |
+| `is_same_instance_v<A, B>` | same physical frame |
+| `is_same_family_v<A, B>` | same vocabulary |
+| `is_same_frame_v<A, B>` | same instance and same convention |
 
 ```cpp
-// A template "tag" struct to define a Cartesian axis system
-template <AxisDirection x, AxisDirection y, AxisDirection z>
-struct DirectionalAxis {};
+static_assert(is_same_instance_v<ned, enu> && is_same_family_v<ned, enu>);    // frame_cast
+static_assert(is_same_instance_v<lla, ecef> && !is_same_family_v<lla, ecef>); // frame_transform
+static_assert(!is_same_instance_v<frd, imu>);                                 // needs extrinsics
+static_assert(!frame_traits<nav>::allows_points);
 
-// Example: Forward-Right-Down axis system
-using axis_frd = DirectionalAxis<AxisDirection::Forw, AxisDirection::Right, AxisDirection::Down>;
-// Example: Forward-Left-Up axis system
-using axis_flu = DirectionalAxis<AxisDirection::Forw, AxisDirection::Left, AxisDirection::Up>;
+template <typename F>
+void integrate(Vector3D<F>& v) {
+    static_assert(is_cartesian_frame_v<F>, "integrate needs a Cartesian frame");
+    // ...
+}
 ```
 
-### Semantic (Non-Cartesian) Axis
-
-This system defines non-Cartesian frames using [semantic tags](frameaxis#semantic-axis-mixed-sphericallinear) for each component from the `AxisSemantic` enum.
+## Canonical conventions
 
 ```cpp
-// Defines the physical meaning of a component in a non-Cartesian frame.
-enum class AxisSemantic {
-    Latitude, 
-    Longitude, 
-    Azimuth, 
-    Elevation, 
-    Altitude, 
-    Down, 
-    Range, 
-    Length
-};
+template <typename Family> struct canonical_axes;   // ::type
+template <typename Family> using canonical_axes_t = typename canonical_axes<Family>::type;
 ```
 
-With these tags, the axis configurations for non-Cartesian axis system can be defined.
-```cpp
-// A template "tag" struct to define a non-Cartesian axis system
-template <AxisSemantic x, AxisSemantic y, AxisSemantic z>
-struct SemanticAxis {};
+The pivot convention of each built-in family: `frame_transform` converts through it, so a conversion is written once per pair of families instead of once per pair of conventions. `canonical_axes_t<earth_local_family>` is `ned_axes`; the others are `frd_axes`, `wa_ned_axes`, `ecef_axes`, `lla_axes`, `lla_msl_axes`, `aer_axes`.
 
-// Example: Latitude-Longitude-Altitude axis system
-using axis_lla = SemanticAxis<AxisSemantic::Latitude, AxisSemantic::Longitude, AxisSemantic::Altitude>;
-// Example: Azimuth-Elevation-Range axis system
-using axis_aer = SemanticAxis<AxisSemantic::Azimuth, AxisSemantic::Elevation, AxisSemantic::Range>;
-```
+`supports_spherical_v<Family>` is `true` for the earth-local, body and wander families: spherical coordinates convert to and from them. User families need no `canonical_axes`: `frame_cast` and rotations work without it.
 
-## Frames
-
-This is the central registry for all coordinate frames supported by the library. Each frame is an empty struct that provides a `name`, an `axis` definition, and a `tag` from `FrameTag`. These are the types used to parameterize [geometric](geometry_h) objects like [`Vector3D`](geometry_h#vectors) and [`Coordinate3D`](geometry_h#coordinates).
-
-### Geocentric Frames
-
-These frames have their origin at the center of mass of the Earth and are used for absolute, planet-wide positioning.
-
-#### Earth-Centered, Earth-Fixed (ecef)
-
-A global, right-handed Cartesian frame whose origin is at the Earth's center of mass. It rotates with the Earth.
-
-  - **+X-axis**: Points to the intersection of the equator and the prime meridian.
-  - **+Y-axis**: Points to 90° East longitude on the equator.
-  - **+Z-axis**: Points to the North Pole.
-
-{/* end list */}
-
-```cpp
-struct ecef {
-    static constexpr auto name = "ecef";
-    using axis = axis_flu;
-    static constexpr FrameTag tag = FrameTag::Geocentric;
-};
-```
-
-#### Latitude, Longitude, Altitude (lla)
-
-A geographic polar (non-Cartesian) coordinate system.
-
-  - **Latitude**: Angle from the equatorial plane (-90° to +90°).
-  - **Longitude**: Angle from the prime meridian (-180° to +180°).
-  - **Altitude**: Height in meters above a reference ellipsoid.
-
-{/* end list */}
-
-```cpp
-struct lla {
-    static constexpr auto name = "lla";
-    using axis = axis_lla;
-    static constexpr FrameTag tag = FrameTag::Geocentric;
-};
-```
-
-#### Latitude, Longitude, Down (lld)
-
-A variant of LLA where the third component is a positive-downward distance (depth).
-
-  - **Latitude**: Angle from the equatorial plane (-90° to +90°).
-  - **Longitude**: Angle from the prime meridian (-180° to +180°).
-  - **Down**: Depth in meters below a reference ellipsoid.
-
-{/* end list */}
-
-```cpp
-struct lld {
-    static constexpr auto name = "lld";
-    using axis = axis_lld;
-    static constexpr FrameTag tag = FrameTag::Geocentric;
-};
-```
-
-### Local Tangent Frames
-
-These are Cartesian systems anchored to a specific point on the Earth's surface or on a moving platform, representing a "flat Earth" approximation valid for local-area navigation.
-
-#### North-East-Down (ned)
-
-A right-handed Cartesian frame defined on a plane tangent to the Earth's surface.
-
-  - **+X-axis**: Points to geographic North.
-  - **+Y-axis**: Points to geographic East.
-  - **+Z-axis**: Points Down, towards the Earth's center.
-
-{/* end list */}
-
-```cpp
-struct ned {
-    static constexpr auto name = "ned";
-    using axis = axis_frd;
-    static constexpr FrameTag tag = FrameTag::LocalTangent;
-};
-```
-
-#### East-North-Up (enu)
-
-A right-handed Cartesian frame defined on a plane tangent to the Earth's surface.
-
-  - **+X-axis**: Points to geographic East.
-  - **+Y-axis**: Points to geographic North.
-  - **+Z-axis**: Points Up, away from the Earth's center.
-
-{/* end list */}
-
-```cpp
-struct enu {
-    static constexpr auto name = "enu";
-    using axis = axis_rfu;
-    static constexpr FrameTag tag = FrameTag::LocalTangent;
-};
-```
-
-#### North-West-Up (nwu)
-
-A right-handed Cartesian frame defined on a plane tangent to the Earth's surface.
-
-  - **+X-axis**: Points to geographic North.
-  - **+Y-axis**: Points to geographic West.
-  - **+Z-axis**: Points Up.
-
-{/* end list */}
-
-```cpp
-struct nwu {
-    static constexpr auto name = "nwu";
-    using axis = axis_flu;
-    static constexpr FrameTag tag = FrameTag::LocalTangent;
-};
-```
-
-#### Wander Azimuth (`wa`, `wa_generic`)
-
-A **Wander Azimuth (WA)** frame is a local-tangent, right-handed Cartesian frame whose orientation is not necessarily aligned with geographic North. It's commonly used in strapdown inertial navigation systems to avoid singularities at the poles. The frame's orientation is defined by its rotation from a North-aligned frame (like `ned` or `enu`) by a value called the **wander angle** ($\alpha$).
-
-To support various system conventions, the library provides a flexible template, `wa_generic`, rather than a single hard-coded definition for a specific frame. This allows you to create WA frame variants that are rotationally consistent with any primary local-tangent frame (e.g., [`ned`](#north-east-down-ned), [`enu`](#east-north-up-enu)) by providing the appropriate [`DirectionalAxis`](#directional-cartesian-axis) as a template parameter.
-
-```cpp
-template <typename Axis>
-struct wa_generic {
-    static constexpr auto name = "wa";
-    using axis = Axis;
-    static constexpr FrameTag tag = FrameTag::LocalTangent;
-};
-```
-
-For practical use, the library defines aliases for the two most common associations: `ned` and `enu`. Using these ensures the WA frame is rotationally equivalent and directly compatible with the chosen primary navigation frame.
-
-  * `wa_ned`: Defines a WA frame with a `Forward-Right-Down` (`axis_frd`) system, making it compatible with `ned`.
-  * `wa_enu`: Defines a WA frame with a `Right-Forward-Up` (`axis_rfu`) system, making it compatible with `enu`.
-  * `wa`: The default alias for Wander Azimuth, which corresponds to the `ned`-based convention (`wa_ned`).
-
-{/* end list */}
-
-```cpp
-// A Wander-Azimuth frame rotationally consistent with the NED convention.
-using wa_ned = wa_generic<axis_frd>;
-
-// The standard alias for Wander-Azimuth frame (NED related).
-using wa = wa_ned;
-
-// A Wander-Azimuth frame rotationally consistent with the ENU convention.
-using wa_enu = wa_generic<axis_rfu>;
-```
-#### Azimuth, Elevation, Range (aer)
-
-A polar (non-Cartesian) coordinate system relative to a local origin.
-
-  - **Azimuth**: Horizontal angle, typically clockwise from North.
-  - **Elevation**: Vertical angle from the horizontal plane.
-  - **Range**: Straight-line distance from the origin.
-
-{/* end list */}
-
-```cpp
-struct aer {
-    static constexpr auto name = "aer";
-    using axis = axis_aer;
-    static constexpr FrameTag tag = FrameTag::LocalTangent;
-};
-```
-
-### Body-Fixed Frames
-
-These frames have their origin at a reference point on a vehicle or object (e.g., its center of gravity) and move and rotate with it.
-
-#### Forward-Right-Down (frd)
-
-A right-handed Cartesian frame attached to a moving vehicle.
-
-  - **+X-axis**: Points out the front of the vehicle (roll axis).
-  - **+Y-axis**: Points out the right side of the vehicle (pitch axis).
-  - **+Z-axis**: Points down through the vehicle (yaw axis).
-
-{/* end list */}
-
-```cpp
-struct frd {
-    static constexpr auto name = "frd";
-    using axis = axis_frd;
-    static constexpr FrameTag tag = FrameTag::Body;
-};
-```
-
-#### Forward-Left-Up (flu)
-
-A right-handed Cartesian frame attached to a moving vehicle.
-
-  - **+X-axis**: Points out the front of the vehicle.
-  - **+Y-axis**: Points out the left side of the vehicle.
-  - **+Z-axis**: Points up through the vehicle.
-
-{/* end list */}
-
-```cpp
-struct flu {
-    static constexpr auto name = "flu";
-    using axis = axis_flu;
-    static constexpr FrameTag tag = FrameTag::Body;
-};
-```
-
-#### Right-Forward-Up (rfu)
-
-A body-fixed frame used in computer vision and some robotics libraries.
-
-  - **+X-axis**: Points out the right side of the vehicle.
-  - **+Y-axis**: Points out the front of the vehicle.
-  - **+Z-axis**: Points up through the vehicle.
-
-{/* end list */}
-
-```cpp
-struct rfu {
-    static constexpr auto name = "rfu";
-    using axis = axis_rfu;
-    static constexpr FrameTag tag = FrameTag::Body;
-};
-```
-
-#### Surge-Sway-Heave (ssh)
-
-A frame used in marine robotics to describe body-fixed linear velocities, typically aligned with [`frd`](#forward-right-down-frd).
-
-  - **+X-axis**: Forward/backward motion (Surge).
-  - **+Y-axis**: Right/left motion (Sway).
-  - **+Z-axis**: Down/up motion (Heave).
-
-{/* end list */}
-
-```cpp
-struct ssh {
-    static constexpr auto name = "ssh";
-    using axis = axis_frd;
-    static constexpr FrameTag tag = FrameTag::Body;
-};
-```
-
-### Sensor-Fixed Frames
-
-These frames have their origin at a reference point on a specific sensor and move and rotate with it. The relationship between a *sensor* frame and a *body* frame is defined by an extrinsic calibration [`Transformation`](geometry_h#transformations).
-
-#### IMU (imu)
-
-Defines a standard reference frame for an Inertial Measurement Unit. The standard convention is [`frd`](#forward-right-down-frd) (Forward-Right-Down).
-
-  - **+X-axis**: Forward.
-  - **+Y-axis**: Right.
-  - **+Z-axis**: Down.
-
-{/* end list */}
-
-```cpp
-struct imu {
-    static constexpr auto name = "imu";
-    using axis = axis_frd;
-    static constexpr FrameTag tag = FrameTag::Sensor;
-};
-```
-
-#### Camera (camera)
-
-Defines a standard reference frame for a camera, with its origin at the optical center. The standard convention is *Right-Down-Forward*.
-
-  - **+X-axis**: Points to the right.
-  - **+Y-axis**: Points down.
-  - **+Z-axis**: Points forward, out of the lens.
-
-{/* end list */}
-
-```cpp
-struct camera {
-    static constexpr auto name = "camera";
-    using axis = axis_rdf;
-    static constexpr FrameTag tag = FrameTag::Sensor;
-};
-```
-
-## Appendix: List of Directional Axis Types
-
-The used conventiom for axis names is: `axis_<x-dir><y-dir><z-dir>`, e.g.
-  * `axis_frd` means: `x` **f**orward, `y` **r**ight, `z` **d**own.
-  * `axis_lbu` means: `x` **l**eft, `y` **b**ack, `z` **u**p.
-  * and so on.
-
-| Axis | Description |
-| :--- | :--- |
-| **X: Forward or Backward** | |
-| `axis_frd` | `DirectionalAxis<AxisDirection::Forw, AxisDirection::Right, AxisDirection::Down>`|
-| `axis_flu` | `DirectionalAxis<AxisDirection::Forw, AxisDirection::Left, AxisDirection::Up>`|
-| `axis_fur` | `DirectionalAxis<AxisDirection::Forw, AxisDirection::Up, AxisDirection::Right>`|
-| `axis_fdl` | `DirectionalAxis<AxisDirection::Forw, AxisDirection::Down, AxisDirection::Left>`|
-| `axis_bru` | `DirectionalAxis<AxisDirection::Back, AxisDirection::Right, AxisDirection::Up>`|
-| `axis_bld` | `DirectionalAxis<AxisDirection::Back, AxisDirection::Left, AxisDirection::Down>`|
-| `axis_bul` | `DirectionalAxis<AxisDirection::Back, AxisDirection::Up, AxisDirection::Left>`|
-| `axis_bdr` | `DirectionalAxis<AxisDirection::Back, AxisDirection::Down, AxisDirection::Right>`|
-| **X: Right or Left** | |
-| `axis_rfu` | `DirectionalAxis<AxisDirection::Right, AxisDirection::Forw, AxisDirection::Up>`|
-| `axis_rbd` | `DirectionalAxis<AxisDirection::Right, AxisDirection::Back, AxisDirection::Down>`|
-| `axis_rub` | `DirectionalAxis<AxisDirection::Right, AxisDirection::Up, AxisDirection::Back>`|
-| `axis_rdf` | `DirectionalAxis<AxisDirection::Right, AxisDirection::Down, AxisDirection::Forw>`|
-| `axis_lfd` | `DirectionalAxis<AxisDirection::Left, AxisDirection::Forw, AxisDirection::Down>`|
-| `axis_lbu` | `DirectionalAxis<AxisDirection::Left, AxisDirection::Back, AxisDirection::Up>`|
-| `axis_luf` | `DirectionalAxis<AxisDirection::Left, AxisDirection::Up, AxisDirection::Forw>`|
-| `axis_ldb` | `DirectionalAxis<AxisDirection::Left, AxisDirection::Down, AxisDirection::Back>`|
-| **X: Up or Down** | |
-| `axis_urf` | `DirectionalAxis<AxisDirection::Up, AxisDirection::Right, AxisDirection::Forw>`|
-| `axis_ulb` | `DirectionalAxis<AxisDirection::Up, AxisDirection::Left, AxisDirection::Back>`|
-| `axis_ufl` | `DirectionalAxis<AxisDirection::Up, AxisDirection::Forw, AxisDirection::Left>`|
-| `axis_ubr` | `DirectionalAxis<AxisDirection::Up, AxisDirection::Back, AxisDirection::Right>`|
-| `axis_drb` | `DirectionalAxis<AxisDirection::Down, AxisDirection::Right, AxisDirection::Back>`|
-| `axis_dlf` | `DirectionalAxis<AxisDirection::Down, AxisDirection::Left, AxisDirection::Forw>`|
-| `axis_dfr` | `DirectionalAxis<AxisDirection::Down, AxisDirection::Forw, AxisDirection::Right>`|
-| `axis_dbl` | `DirectionalAxis<AxisDirection::Down, AxisDirection::Back, AxisDirection::Left>`|
-
-## Appendix: List of Semantic Axis Types
-
-| Axis | Description |
-| :--- | :--- |
-| `axis_lla` | `SemanticAxis<AxisSemantic::Latitude, AxisSemantic::Longitude, AxisSemantic::Altitude>`|
-| `axis_lld` | `SemanticAxis<AxisSemantic::Latitude, AxisSemantic::Longitude, AxisSemantic::Down>`|
-| `axis_aer` | `SemanticAxis<AxisSemantic::Azimuth, AxisSemantic::Elevation, AxisSemantic::Range>`|
+Code of the examples: [`test/doc_test_code/reference/frames.h`](https://github.com/mosaico-labs/refx/blob/main/test/doc_test_code/reference/frames.h).

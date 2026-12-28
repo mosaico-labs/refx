@@ -1,286 +1,123 @@
 ---
-sidebar_position: 4
+title: Conversions
+sidebar_position: 6
+description: "API reference of frame_cast and frame_transform, and the rule that decides which one applies."
 ---
 
-Transformations
-===
-
-This header provides the high-level user-facing API for converting and transforming geometric entities between different reference frames. The library makes a distinction between two types of operations:
-1.  [**`frame_cast`**](#co-origin-conversion-frame_cast): For simple, compile-time conversions between [`DirectionalAxis`](frames_h#directional-cartesian-axis) frames that **share the same origin** (co-origin). This involves only axis shuffling.
-2.  [**`frame_transform`**](#complex-transformations-frame_transform): For complex transformations that may involve a **change of origin**, projection, or require a physical [`EarthModel`](models_h#earth-model) as context.
-
+# Conversions
 
 ```cpp
-// The gateway to the transformation functions
-#include <refx/transformations.h>
+#include <refx/transformations.h>   // convert.h (frame_cast), transform.h (frame_transform)
 ```
 
-## Co-Origin Conversion: `frame_cast`
+## The rule
 
-The `frame_cast` function is a type-safe utility for re-expressing a [`Vector3D`](geometry_h#vectors) or [`Coordinate3D`](geometry_h#coordinates) in a new reference frame that **shares the same origin** as the source frame. It uses a syntax similar to C++'s `static_cast` for an expressive and intuitive API. This operation is restricted to conversions between [`DirectionalAxis`](frames_h#directional-cartesian-axis) (Cartesian) frames that share the same origin and [`FrameTag`](frames_h#frame-tags), such as [**NED ↔ ENU**](frames_h#local-tangent-frames) or [**FRD ↔ FLU**](frames_h#body-fixed-frames). This constraint ensures the transformation is a simple, constant rotation that relies only on axis shuffling and does not require a physical context like an [`EarthModel`](models_h#earth-model).
+Which function converts between two frames depends only on how the two frames relate:
 
-The template-based API takes an object expressed in a source frame (`frameFrom`) and returns the equivalent object re-expressed in the destination frame (`frameTo`). 
+| Relation between the frames | Function | Context |
+|---|---|---|
+| same instance, same family | `frame_cast<To>(x)` | none: re-labeling of the axes |
+| same instance, different family | `frame_transform<To>(p)` | none: the model comes from the instance |
+| different instances | `frame_transform<To>(p, origin)`, `Rotation`, `Transformation` | explicit |
+
+Any other combination does not compile, and the message names the case. For example `frame_cast<ecef>(p_lla)` fails with *"Same physical frame, different family (e.g. lla -> ecef, aer -> ned): this is not a re-labeling of the axes. Use frame_transform."* See [Reading Compile Errors](../learn/compile_errors).
+
+## `frame_cast`
 
 ```cpp
-template <typename frameTo, typename frameFrom, /* ... */>
-VecType<frameTo, T> frame_cast(const VecType<frameFrom, T>& from);
+template <typename To, typename From, template <class, class> class VecType, typename T>
+VecType<To, T> frame_cast(const VecType<From, T>& x);
 ```
-#### API Template Parameters
 
-  * **`frameFrom` / `frameTo`**
-      * **Constraint**: Must be [`DirectionalAxis`](frames_h#directional-cartesian-axis) (Cartesian) frames that share the same origin and [`FrameTag`](frames_h#frame-tags).
-      * **Valid Types by `FrameTag`**:
-          * [**`LocalTangent`**](frames_h#localtangent): [`ned`](frames_h#north-east-down-ned), [`enu`](frames_h#east-north-up-enu), [`nwu`](frames_h#north-west-up-nwu), *`user-defined`*;
-          * [**`Body`**](frames_h#body): [`frd`](frames_h#forward-right-down-frd), [`flu`](frames_h#forward-left-up-flu), [`rfu`](frames_h#right-forward-up-rfu), [`ssh`](frames_h#surge-sway-heave-ssh), *`user-defined`*;
-          * [**`Sensor`**](frames_h#sensor): [`imu`](frames_h#imu-imu), [`camera`](frames_h#camera-camera), *`user-defined`*
-  * **`VecType`** (Geometric Container, *deduced*)
-      * **Valid Types**: [`Vector3D`](geometry_h#vectors) or [`Coordinate3D`](geometry_h#coordinates).
-
-**Usage**
+Re-expresses a `Vector3D` or `Coordinate3D` in another convention of the same physical frame. It is a permutation of the components with sign changes, derived from the labels at compile time: zero runtime cost, no model, no context. The result has the same kind as the input (vector stays vector, position stays position).
 
 ```cpp
-// A vector representing velocity in the NED local-tangent frame
-refx::Vector3D<refx::ned> vel_ned(10.0, -5.0, 2.0); // {North, East, Down}
+frame_cast<enu>(Coordinate3D<ned>(10.0, 2.0, -1.0));    // [2, 10, 1]
+frame_cast<nwu>(Vector3D<ned>(10.0, 2.0, -1.0));        // [10, -2, 1]
+frame_cast<lld>(Coordinate3D<lla>(45.0, 9.0, 100.0));   // [45, 9, -100]: altitude → depth
 
-// Use frame_cast to re-express the same velocity in the ENU local-tangent frame
-auto vel_enu = refx::frame_cast<refx::enu>(vel_ned);
-// vel_enu now contains {-5.0, 10.0, -2.0} // {East, North, Up}
-
-// A vector representing the position of a target object in the FRD body frame
-refx::Coordinate3D<refx::frd> target_body(10.0, -5.0, 2.0); // {Forward, Right, Down}
-// Use frame_cast to re-express the same postion in the FLU body frame
-auto target_flu = refx::frame_cast<refx::flu>(target_body); // result is Coordinate3D
-
+// frame_cast<frd>(Vector3D<ned>());     // does not compile: body and local frame, needs a Rotation
+// frame_cast<ecef>(Coordinate3D<lla>()); // does not compile: different family, use frame_transform
 ```
 
-:::info
-The API automatically supports any [user-defined](../short_doc#types-customization) [`DirectionalAxis`](frames_h#directional-cartesian-axis) frame without requiring extension of the library code.
+| Valid pairs | |
+|---|---|
+| `ned` ↔ `enu` ↔ `nwu` | `frd` ↔ `flu` ↔ `rfu` ↔ `ssh` |
+| `lla` ↔ `lld` | `camera` ↔ `camera_link` |
+| `wa_ned` ↔ `wa_enu` | user conventions of the same instance and family |
+
+Guide: [Changing Convention](../learn/changing_convention).
+
+## `frame_transform`
+
+Three overloads, one per kind of context.
+
+### Same instance
+
+```cpp
+template <typename To, typename From, template <class, class> class VecType, typename T>
+VecType<To, T> frame_transform(const VecType<From, T>& p);
+```
+
+Converts between two families of the same physical frame. The model is fixed by the instance, so nothing else is passed:
+
+| Conversion | Model |
+|---|---|
+| spherical ↔ Cartesian (`aer` ↔ `ned`/`enu`/`nwu`, a sensor's azimuth/elevation/range ↔ its Cartesian frame) | azimuth from the first canonical axis (North, Forward) towards the second (East, Right), elevation above their plane |
+| geodetic ↔ geocentric (`lla`/`lld` ↔ `ecef`) | ellipsoid of the datum; `Coordinate3D` only |
+
+```cpp
+Coordinate3D<lla> origin(45.0, 9.0, 0.0);
+frame_transform<ecef>(origin);                                // [4.46197e+06, 706707, 4.48735e+06]
+frame_transform<lla>(frame_transform<ecef>(origin));          // [45, 9, ~1e-9]: round trip
+
+frame_transform<ned>(Coordinate3D<aer>(45.0, 0.0, 100.0));    // [70.7107, 70.7107, -0]
+frame_transform<aer>(Coordinate3D<enu>(10.0, 10.0, 0.0));     // [45, 0, 14.1421]
+```
+
+Conversions within the target family are folded in: `frame_transform<enu>(p_aer)` works directly, there is no need to go through `ned`. Orthometric heights (`lla_msl_axes`) have no model: they do not convert.
+
+:::warning
+Spherical ↔ Cartesian also accepts a `Vector3D` today, and converts it as if it were a position: `frame_transform<ned>(Vector3D<aer>(...))` compiles. A difference of azimuth/elevation/range is not a direction in space; convert the two positions and subtract them in the Cartesian frame instead.
 :::
 
-**Frame-safety**
-
-If a conversion between the specified frames is not allowed, a compile-time error will be generated, ensuring frame safety.
+### With an origin
 
 ```cpp
-// This is a compile-time error! 'FrameTag' of 'ned' and 'frd' are different
-auto vel_frd = refx::frame_cast<refx::frd>(vel_ned);
-                                     ^---^
+template <typename To, typename From, typename Origin, typename T>
+Coordinate3D<To, T> frame_transform(const Coordinate3D<From, T>& p, const Coordinate3D<Origin, T>& origin);
 ```
 
-## Complex Transformations: `frame_transform`
+Converts between an Earth-centered frame (`lla`, `lld`, `ecef`) and a local tangent frame (`ned`, `enu`, `nwu`, or a user frame on `local_tangent<Datum, Tag>`), in either direction. The local frame is the tangent plane at `origin`: its type says *which* origin, the argument says *where* it is.
 
-The `frame_transform` function is an overloaded utility designed for complex transformations that go beyond simple axis-shuffles. These operations often require a physical context, such as an [`EarthModel`](models_h#earth-model) to account for the planet's curvature or a [`Transformation`](geometry_h#transformations) object to define a complete pose.
-
-
-### Geocentric Transformations (e.g., LLA ↔ ECEF)
-
-This overload handles transformations between frames with [`FrameTag::Geocentric`](frames_h#geocentric-frames), sharing the Earth's center as their origin. The conversion requires an [`EarthModel`](models_h#earth-model) to provide the parameters of the reference ellipsoid (e.g., [WGS-84](models_h#wgs-84-2)).
+| Argument | Requirement |
+|---|---|
+| `p` | `Coordinate3D` in the source frame; exactly one of `From` and `To` is the local frame |
+| `origin` | geodetic or geocentric position (`lla`, `lld`, `ecef`), otherwise: *"The origin must be a geodetic or geocentric position"* |
+| datum | `p`, `origin` and the local frame on the same datum, checked at compile time |
 
 ```cpp
-template <typename frameTo, typename frameFrom, /* ... */>
-Coordinate3D<frameTo, T> frame_transform(const Coordinate3D<frameFrom, T>& from,
-                                         const EarthModel<T>& em);
+Coordinate3D<lla> target(45.001, 9.001, 10.0);
+
+Coordinate3D<ned> t_ned = frame_transform<ned>(target, origin);  // [111.132, 78.8468, -10]
+frame_transform<enu>(target, origin);                            // [78.8468, 111.132, 10]
+frame_transform<lla>(t_ned, origin);                             // [45.001, 9.001, 10]: back
+frame_transform<ned>(target, frame_transform<ecef>(origin));     // same result, origin in ECEF
 ```
 
-#### API Template Parameters
+Only positions convert: a vector in `ned` and a vector in `ecef` differ by a rotation that depends on the origin, not by this projection. The origin value is not checked against the frame's `Tag`: keep one origin value per local instance.
 
-  * **`frameFrom` / `frameTo`**
-      * **Constraint**: Must be frames with [`FrameTag::Geocentric`](frames_h#geocentric) frame-tag.
-      * **Valid Types**: [`lla`](frames_h#latitude-longitude-altitude-lla), [`lld`](frames_h#latitude-longitude-down-lld), [`ecef`](frames_h#earth-centered-earth-fixed-ecef);
-  * Accept only [`Coordinate3D`](geometry_h#coordinates) geometric types.
+A spherical frame is not handled here: `lla` → `aer` takes two steps, `frame_transform<aer>(frame_transform<ned>(p, origin))`.
 
-**Usage**
+### With a pose
 
 ```cpp
-// Define the Earth model (WGS-84)
-refx::EarthModelWGS84<double> earth;
-
-// A geodetic coordinate (Latitude, Longitude, Altitude)
-refx::Coordinate3D<refx::lla> lla_coord(45.0, -75.0, 500.0);
-
-// Transform the LLA coordinate to the ECEF (Earth-Centered, Earth-Fixed) frame
-auto ecef_coord = refx::frame_transform<refx::ecef>(lla_coord, earth);
+template <typename To, typename From, template <class, class> class VecType, typename T>
+VecType<To, T> frame_transform(const Transformation<To, From, T>& pose, const VecType<From, T>& p);
 ```
 
-:::note
-In the versions 0.2.x of the library, the current transformation should be used for converting between `lla` and `lld` also, despite the two frames do not need the `EarthModel`context and a simple axis-shuffle would be sufficient for conversion. This issue will be fixed in version 0.3.0.
+Same as `pose * p`; only `Coordinate3D` compiles. It exists so that every change of frame can be written as a `frame_transform`. See [Poses](transformation_h).
 
-The customization of this transformation for [user-defined](../short_doc#types-customization) frames with [`FrameTag::Geocentric`](frames_h#geocentric) frame-tag needs extension of the library and it is still **not supported**.
-:::
+No overload takes an `EarthModel` or an ellipsoid: the ellipsoid is always the one of the datum of the frames, so it cannot disagree with them. Guide: [Global and Local Positions](../learn/global_and_local).
 
-**Frame-safety**
-
-If a conversion between the specified frames is not allowed, a compile-time error will be generated, ensuring frame safety.
-
-```cpp
-// This is a compile-time error: invalid 'FrameTag' for 'ned' (`LocalGeodetic`, must be `Geocentric`);
-// moreover the two frames are not co-origin.
-auto ned_coord = refx::frame_transform<refx::ned>(lla_coord, earth);
-                                            ^---^
-```
-
-### Geocentric ↔ Local-Tangent Transformations (e.g., LLA ↔ NED)
-
-This overload performs the projection of a global geodetic coordinate onto a local "flat Earth" tangent plane (like [`ned`](frames_h#north-east-down-ned) or [`enu`](frames_h#east-north-up-enu)), or the inverse. This requires two pieces of context:
-
-1.  **`origin`**: A geodetic coordinate defining the origin position of the local tangent frame on the Earth.
-2.  **`em`**: The [`EarthModel`](models_h#earth-model) to provide the necessary geodetic parameters for the projection.
-
-```cpp
-template <typename frameTo, typename frameFrom, /* ... */>
-Coordinate3D<frameTo, T> frame_transform(const Coordinate3D<frameFrom, T>& from,
-                                         const Coordinate3D<frameOrigin, T>& origin,
-                                         const EarthModel<T>& em);
-```
-#### API Template Parameters
-
-* **`frameFrom` / `frameTo`**
-    * **Constraint**: One must be a [**`FrameTag::Geocentric`**](frames_h#geocentric) frame and the other must be a [**`FrameTag::LocalTangent`**](frames_h#localtangent) [`DirectionalAxis`](frames_h#directional-cartesian-axis) frame.
-        * **Accepted Geocentric Types**: [`lla`](frames_h#latitude-longitude-altitude-lla), [`lld`](frames_h#latitude-longitude-down-lld), [`ecef`](frames_h#earth-centered-earth-fixed-ecef).
-        * **Accepted Local-Tangent Types**: [`ned`](frames_h#north-east-down-ned), [`enu`](frames_h#east-north-up-enu), [`nwu`](frames_h#north-west-up-nwu), *`user-defined`* frames.
-
-* **`frameOrigin`** (Frame Tag)
-    * **Constraint**: Must be a [**`FrameTag::Geocentric`**](frames_h#geocentric) frame.
-    * **Accepted Types**: [`lla`](frames_h#latitude-longitude-altitude-lla), [`lld`](frames_h#latitude-longitude-down-lld), [`ecef`](frames_h#earth-centered-earth-fixed-ecef).
-* Accept only [`Coordinate3D`](geometry_h#coordinates) geometric types.
-
-**Usage**
-
-```cpp
-// Define the Earth model and the origin of the local NED frame
-refx::EarthModelWGS84<double> earth;
-refx::Coordinate3D<refx::lla> local_origin(44.49, 11.34, 100.0);
-
-// A target point defined in global LLA coordinates
-refx::Coordinate3D<refx::lla> target_lla(44.491, 11.341, 120.0);
-
-// Transform the global target point into the local NED frame relative to the origin
-auto target_ned = refx::frame_transform<refx::ned>(target_lla, local_origin, earth);
-
-// Transform back the local NED frame relative to the origin into the global target point 
-auto target_lla_again = refx::frame_transform<refx::lla>(target_ned, local_origin, earth);
-```
-
-:::note
-The API automatically supports any [user-defined](../short_doc#types-customization) [`DirectionalAxis`](frames_h#directional-cartesian-axis) frames with [`FrameTag::LocalTangent`](frames_h#localtangent) without requiring extension of the library.
-
-The customization of this transformation for user-defined frames with [`FrameTag::Geocentric`](frames_h#geocentric) needs extension of the library and it is still **not supported**.
-
-The current version of the library does not allow to pass [**`FrameTag::LocalTangent`**](frames_h#localtangent) frame with [`SemanticAxis`](frames_h#semantic-non-cartesian-axis) axis category, like the [`Azimuth-Elevation-Range (aer)`](frames_h#azimuth-elevation-range-aer) frame. This issue will be fixed in future versions. With the current version of the library, any transformation `aer`↔*Geocentric* can be made by chaining the conversion via an intermediate Cartesian local-tangent frame (like `ned`): `aer`↔**`ned`**↔*Geocentric*. The first conversion can be made by calling the [**Polar ↔ Cartesian Transformation** API](#polar--cartesian-transformations-eg-ned--aer), and then perform the final conversion `ned`↔*Geocentric* as already showed in this section.
-:::
-
-**Frame-safety**
-
-If a conversion between the specified frames is not allowed, a compile-time error will be generated, ensuring frame safety.
-
-```cpp
-// This is a compile-time error: 'FrameTag' of return must be `LocalTangent`
-auto target_frd = refx::frame_transform<refx::frd>(target_lla, local_origin, earth);
-                                             ^---^
-```
-
-### Polar ↔ Cartesian Transformations (e.g., NED ↔ AER)
-
-This overload is used to transform a point from a frame with [**`axis_aer`**](frameaxis#semantic-axis-mixed-sphericallinear) axis configuration to a frame with  [`DirectionalAxis`](frames_h#directional-cartesian-axis) (Cartesian) axis that share the same origin and [`FrameTag`](frames_h#frame-tags), or vice-versa.
-
-```cpp
-template <typename frameTo, typename frameFrom, /* ... */>
-VecType<frameTo, T> frame_transform(const VecType<frameFrom, T>& from);
-```
-#### API Template Parameters
-
-* **`frameFrom` / `frameTo`**
-    * **Constraints**: One must be [`DirectionalAxis`](frames_h#directional-cartesian-axis) (Cartesian) frame, one must be [`axis_aer`](frameaxis#semantic-axis-mixed-sphericallinear) frame. Both must share the same origin and [`FrameTag`](frames_h#frame-tags).
-    * **Accepted Types**: [`ned`](frames_h#north-east-down-ned), [`enu`](frames_h#east-north-up-enu), [`nwu`](frames_h#north-west-up-nwu), [`aer`](frames_h#azimuth-elevation-range-aer), *`user-defined`* frames.
-* **`VecType`** (Geometric Container, *deduced*)
-      * **Valid Types**: [`Vector3D`](geometry_h#vectors) or [`Coordinate3D`](geometry_h#coordinates).
-
-**Usage**
-
-```cpp
-// A point defined in the local NED frame
-refx::Coordinate3D<refx::ned> point_ned(100.0, 100.0, -50.0);
-
-// Transform the Cartesian point to Polar AER (Azimuth, Elevation, Range) coordinates
-auto point_aer = refx::frame_transform<refx::aer>(point_ned);
-
-// point_aer.azimuth() will be ~45 degrees
-// point_aer.range() will be ~150 meters
-```
-
-
-:::tip
-While the library's only built-in frame in [`axis_aer`](frameaxis#semantic-axis-mixed-sphericallinear) axis semantics is [`aer`](frames_h#azimuth-elevation-range-aer), the API will automatically support any [user-defined](../short_doc#types-customization) frame that uses the same `axis_aer` semantics.
-For example, the user could define a `radar` [`FrameTag::Sensor`](frames_h#sensor) frame and directly transform its coordinates into another (Cartesian) **sensor** frame, such as [`imu`](frames_h#imu-imu):
-```cpp
-// file: my_frames.h
-// Define a radar frame using the azimuth-elevation-range axis configuration.
-struct radar {
-   static constexpr auto name = "radar";
-   using axis = refx::axis_aer;
-   static constexpr FrameTag tag = refx::FrameTag::Sensor;
-};
-// file: main.cpp
-// This code compiles and works without any library modification.
-refx::Coordinate3D<radar> p_radar(45.0, 30.0, 100.0);
-auto p_imu = refx::frame_transform<refx::imu>(p_radar);
-```
-:::
-
-**Frame-safety**
-
-If a conversion between the specified frames is not allowed, a compile-time error will be generated, ensuring frame safety.
-
-```cpp
-// This is a compile-time error: axis type or return must be `axis_aer`
-// (`SemanticAxis<AxisSemantic::Azimuth, AxisSemantic::Elevation, AxisSemantic::Range>`)
-auto point_ecef = refx::frame_transform<refx::ecef>(point_ned);
-                                             ^----^
-```
-
-### Applying a Pose (SE(3) Transformation)
-
-This overload applies a full rigid body [`Transformation`](geometry_h#transformations) to a [`Vector3D`](geometry_h#vectors) or [`Coordinate3D`](geometry_h#coordinates). It is the primary method for transforming quantities between frames with different origins and orientations in a **Cartesian space**, for example from a vehicle's **[`FrameTag::Body`](frames_h#body) or [`FrameTag::Sensor`](frames_h#sensor) frame to a (navigation) [`FrameTag::LocalTangent`](frames_h#localtangent) frame**.
-
-```cpp
-template <typename frameTo, typename frameFrom, /* ... */>
-VecType<frameTo, T> frame_transform(const Transformation<frameTo, frameFrom, T>& pose,
-                                    const VecType<frameFrom, T>& p_from);
-```
-
-This is the API version of the `Transform` [product operator](geometry_h#geometric-operators-2) `p_to = pose * p_from`.
-
-#### API Template Parameters
-
-* **`frameFrom` / `frameTo`**
-    * **Constraints**: Both must be [`DirectionalAxis`](frames_h#directional-cartesian-axis) (Cartesian) frames.
-* **`VecType`** (Geometric Container, *deduced*)
-    * **Valid Types**: [`Vector3D`](geometry_h#vectors) or [`Coordinate3D`](geometry_h#coordinates).
-
-**Usage**
-
-```cpp
-// Pose of the vehicle (frd) in the world (ned)
-refx::Rotation<refx::ned, refx::frd> R_ned_frd(/* 90 deg yaw */);
-refx::Vector3D<refx::ned> t_ned_frd(100.0, 50.0, -10.0);
-refx::Transformation<refx::ned, refx::frd> pose_ned_frd(R_ned_frd, t_ned_frd);
-
-// A position measured in the vehicle's frame
-refx::Coordinate3D<refx::frd> point_frd(5.0, 0.0, 0.0);
-
-// Transform the point from the vehicle frame to the world frame
-auto point_ned = refx::frame_transform(pose_ned_frd, point_frd);
-```
-
-**Frame-safety**
-
-If a conversion between the specified frames is not allowed, a compile-time error will be generated, ensuring frame safety.
-
-```cpp
-// A position measured in the vehicle's frame, in FLU axis
-refx::Coordinate3D<refx::flu> point_flu(5.0, 0.0, 0.0);
-
-// This is a compile-time error: right-hand-side must be expressed in 'frd'
-auto point_ned = refx::frame_transform(pose_ned_frd, point_flu);
-                                               ^---^      ^---^
-```
+Code of the examples: [`test/doc_test_code/reference/conversions.h`](https://github.com/mosaico-labs/refx/blob/main/test/doc_test_code/reference/conversions.h).
